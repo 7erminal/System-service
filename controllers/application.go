@@ -182,22 +182,32 @@ func (c *ApplicationController) GetOne() {
 			logs.Info("Application shops retrieved :: ", a.ApplicationShops)
 			appShops := []responses.ApplicationShopResponseData{}
 			for _, as := range a.ApplicationShops {
+				shopResp := functions.GetShop(&c.Controller, as.Shop)
 				appShops = append(appShops, responses.ApplicationShopResponseData{
-					ShopId:            as.Shop,
-					ApplicationId:     strconv.FormatInt(a.ApplicationId, 10),
-					ApplicationShopId: strconv.FormatInt(as.Id, 10),
-					ApplicationCode:   a.ApplicationCode,
-					ApplicationName:   a.ApplicationName,
-					ApplicationLogo:   a.ApplicationLogo,
-					ApplicationImage:  a.ApplicationImage,
-					ShowBanner:        as.ShowBanner,
-					BannerImages:      as.BannerImages,
-					BorderRadius:      strconv.FormatFloat(as.BorderRadius, 'f', -1, 64),
-					ThemeColors:       a.ThemeColors,
-					DefaultFontsize:   a.DefaultFontsize,
-					DateCreated:       a.DateCreated,
-					DateModified:      a.DateModified,
-					Active:            a.Active,
+					ShopId:              as.Shop,
+					ApplicationId:       strconv.FormatInt(a.ApplicationId, 10),
+					ApplicationShopId:   strconv.FormatInt(as.Id, 10),
+					ApplicationCode:     a.ApplicationCode,
+					ApplicationName:     a.ApplicationName,
+					ApplicationLogo:     a.ApplicationLogo,
+					ApplicationImage:    a.ApplicationImage,
+					ShopName:            shopResp.Result.ShopName,
+					ShopDescription:     shopResp.Result.ShopDescription,
+					ShopAssistantName:   shopResp.Result.ShopAssistantName,
+					ShopAssistantNumber: shopResp.Result.ShopAssistantNumber,
+					PhoneNumber:         shopResp.Result.PhoneNumber,
+					Email:               shopResp.Result.Email,
+					Image:               shopResp.Result.Image,
+					ShopLocation:        shopResp.Result.ShopLocation,
+					ShowBanner:          as.ShowBanner,
+					BannerImages:        as.BannerImages,
+					BaseUrl:             as.BaseUrl,
+					BorderRadius:        strconv.FormatFloat(as.BorderRadius, 'f', -1, 64),
+					ThemeColors:         a.ThemeColors,
+					DefaultFontsize:     a.DefaultFontsize,
+					DateCreated:         a.DateCreated,
+					DateModified:        a.DateModified,
+					Active:              a.Active,
 				})
 			}
 			result = responses.ApplicationResponseData{

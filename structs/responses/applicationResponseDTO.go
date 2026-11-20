@@ -77,24 +77,32 @@ type ApplicationResponseData struct {
 }
 
 type ApplicationShopResponseData struct {
-	ApplicationShopId string
-	ApplicationId     string
-	ApplicationCode   string
-	ApplicationName   string
-	ApplicationLogo   string
-	ShopId            string
-	ShowBanner        bool
-	BannerImages      string
-	BorderRadius      string
-	BaseUrl           string
-	ThemeColors       string
-	DefaultFontsize   string
-	ApplicationImage  string
-	DateCreated       time.Time
-	DateModified      time.Time
-	CreatedBy         string
-	ModifiedBy        string
-	Active            int
+	ApplicationShopId   string
+	ApplicationId       string
+	ApplicationCode     string
+	ApplicationName     string
+	ApplicationLogo     string
+	ShopId              string
+	ShopName            string
+	ShopDescription     string
+	ShopAssistantName   string
+	ShopAssistantNumber string
+	PhoneNumber         string
+	Email               string
+	Image               string
+	ShopLocation        string
+	ShowBanner          bool
+	BannerImages        string
+	BorderRadius        string
+	BaseUrl             string
+	ThemeColors         string
+	DefaultFontsize     string
+	ApplicationImage    string
+	DateCreated         time.Time
+	DateModified        time.Time
+	CreatedBy           string
+	ModifiedBy          string
+	Active              int
 }
 
 type ApplicationShopFullResponseData struct {
