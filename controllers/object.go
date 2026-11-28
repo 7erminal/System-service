@@ -37,7 +37,7 @@ func (o *ObjectController) Get() {
 	if objectId != "" {
 		ob, err := models.GetOne(objectId)
 		if err != nil {
-			o.Data["json"] = err.Error()
+			o.Data["json"] = "Internal server error"
 		} else {
 			o.Data["json"] = ob
 		}
@@ -70,7 +70,7 @@ func (o *ObjectController) Put() {
 
 	err := models.Update(objectId, ob.Score)
 	if err != nil {
-		o.Data["json"] = err.Error()
+		o.Data["json"] = "Internal server error"
 	} else {
 		o.Data["json"] = "update success!"
 	}

@@ -1,14 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
 
 	"github.com/beego/beego/v2/client/orm"
-	"github.com/beego/beego/v2/core/logs"
 )
 
 type Currencies struct {
@@ -28,19 +27,21 @@ func init() {
 
 // AddCurrencies insert a new Currencies into database and returns
 // last inserted Id on success.
-func AddCurrencies(m *Currencies) (id int64, err error) {
+func AddCurrencies(m *Currencies, contexts ...context.Context) (id int64, err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
 // GetCurrenciesById retrieves Currencies by Id. Returns error if
 // Id doesn't exist
-func GetCurrenciesById(id int64) (v *Currencies, err error) {
+func GetCurrenciesById(id int64, contexts ...context.Context) (v *Currencies, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Currencies{CurrencyId: id}
-	if err = o.QueryTable(new(Currencies)).Filter("CurrencyId", id).RelatedSel().One(v); err == nil {
-		logs.Info("Currency returned is ", v)
+	if err = o.QueryTable(new(Currencies)).Filter("CurrencyId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
+
 		return v, nil
 	}
 	return nil, err
@@ -48,11 +49,12 @@ func GetCurrenciesById(id int64) (v *Currencies, err error) {
 
 // GetCurrenciesById retrieves Currencies by Id. Returns error if
 // Id doesn't exist
-func GetCurrenciesByName(currency string) (v *Currencies, err error) {
+func GetCurrenciesByName(currency string, contexts ...context.Context) (v *Currencies, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Currencies{Currency: currency}
-	if err = o.QueryTable(new(Currencies)).Filter("Currency", currency).RelatedSel().One(v); err == nil {
-		logs.Info("Currency returned is ", v)
+	if err = o.QueryTable(new(Currencies)).Filter("Currency", currency).RelatedSel().OneWithCtx(ctx, v); err == nil {
+
 		return v, nil
 	}
 	return nil, err
@@ -60,11 +62,12 @@ func GetCurrenciesByName(currency string) (v *Currencies, err error) {
 
 // GetCurrenciesById retrieves Currencies by Id. Returns error if
 // Id doesn't exist
-func GetCurrenciesBySymbol(symbol string) (v *Currencies, err error) {
+func GetCurrenciesBySymbol(symbol string, contexts ...context.Context) (v *Currencies, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Currencies{Symbol: symbol}
-	if err = o.QueryTable(new(Currencies)).Filter("Symbol", symbol).RelatedSel().One(v); err == nil {
-		logs.Info("Currency returned is ", v)
+	if err = o.QueryTable(new(Currencies)).Filter("Symbol", symbol).RelatedSel().OneWithCtx(ctx, v); err == nil {
+
 		return v, nil
 	}
 	return nil, err
@@ -73,7 +76,8 @@ func GetCurrenciesBySymbol(symbol string) (v *Currencies, err error) {
 // GetAllCurrencies retrieves all Currencies matches certain condition. Returns empty list if
 // no records exist
 func GetAllCurrencies(query map[string]string, fields []string, sortby []string, order []string,
-	offset int64, limit int64) (ml []interface{}, err error) {
+	offset int64, limit int64, contexts ...context.Context) (ml []interface{}, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Currencies))
 	// query k=v
@@ -123,7 +127,7 @@ func GetAllCurrencies(query map[string]string, fields []string, sortby []string,
 
 	var l []Currencies
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -146,30 +150,26 @@ func GetAllCurrencies(query map[string]string, fields []string, sortby []string,
 
 // UpdateCurrencies updates Currencies by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateCurrenciesById(m *Currencies) (err error) {
+func UpdateCurrenciesById(m *Currencies, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := Currencies{CurrencyId: m.CurrencyId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.UpdateWithCtx(ctx, m)
 	}
 	return
 }
 
 // DeleteCurrencies deletes Currencies by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteCurrencies(id int64) (err error) {
+func DeleteCurrencies(id int64, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := Currencies{CurrencyId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Currencies{CurrencyId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.DeleteWithCtx(ctx, &Currencies{CurrencyId: id})
 	}
 	return
 }

@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -36,11 +37,12 @@ func (c *ServicesController) Post() {
 	var v models.Services
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err != nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Result:     responses.ServiceObject{},
-			StatusDesc: "Invalid request body: " + err.Error(),
+			StatusDesc: "Invalid request body",
 		}
 		c.Data["json"] = serviceResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -49,7 +51,7 @@ func (c *ServicesController) Post() {
 		dateCreatedStr := v.DateCreated.Format("2006-01-02 15:04:05")
 		dateModifiedStr := v.DateModified.Format("2006-01-02 15:04:05")
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Result: responses.ServiceObject{
 				ServiceId:          v.ServiceId,
 				ServiceName:        v.ServiceName,
@@ -66,12 +68,13 @@ func (c *ServicesController) Post() {
 		c.Data["json"] = serviceResp
 	} else {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Result:     responses.ServiceObject{},
-			StatusDesc: "Failed to add Service: " + err.Error(),
+			StatusDesc: "Failed to add Service",
 		}
 		c.Data["json"] = serviceResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -87,11 +90,12 @@ func (c *ServicesController) GetOne() {
 	id, err := strconv.ParseInt(idStr, 0, 64)
 	if err != nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Result:     responses.ServiceObject{},
 			StatusDesc: "Invalid service id",
 		}
 		c.Data["json"] = serviceResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -100,16 +104,16 @@ func (c *ServicesController) GetOne() {
 		v, err := models.GetServicesByCode(idStr)
 		if err != nil {
 			serviceResp := responses.ServiceResponseDTO{
-				StatusCode: 500,
+				StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 				Result:     responses.ServiceObject{},
-				StatusDesc: "Failed to fetch Service: " + err.Error(),
+				StatusDesc: "Failed to fetch Service",
 			}
 			c.Data["json"] = serviceResp
 		} else {
 			dateCreatedStr := v.DateCreated.Format("2006-01-02 15:04:05")
 			dateModifiedStr := v.DateModified.Format("2006-01-02 15:04:05")
 			serviceResp := responses.ServiceResponseDTO{
-				StatusCode: 200,
+				StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 				Result: responses.ServiceObject{
 					ServiceId:          v.ServiceId,
 					ServiceName:        v.ServiceName,
@@ -129,7 +133,7 @@ func (c *ServicesController) GetOne() {
 		dateCreatedStr := v.DateCreated.Format("2006-01-02 15:04:05")
 		dateModifiedStr := v.DateModified.Format("2006-01-02 15:04:05")
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Result: responses.ServiceObject{
 				ServiceId:          v.ServiceId,
 				ServiceName:        v.ServiceName,
@@ -145,6 +149,7 @@ func (c *ServicesController) GetOne() {
 		}
 		c.Data["json"] = serviceResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -194,11 +199,12 @@ func (c *ServicesController) GetAll() {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
 				servicesResp := responses.ServicesResponseDTO{
-					StatusCode: 400,
+					StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 					Result:     []responses.ServiceObject{},
 					StatusDesc: errors.New("Error: invalid query key/value pair").Error(),
 				}
 				c.Data["json"] = servicesResp
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -210,9 +216,9 @@ func (c *ServicesController) GetAll() {
 	l, err := models.GetAllServices(query, fields, sortby, order, offset, limit)
 	if err != nil {
 		servicesResp := responses.ServicesResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Result:     []responses.ServiceObject{},
-			StatusDesc: "Failed to fetch Services: " + err.Error(),
+			StatusDesc: "Failed to fetch Services",
 		}
 		c.Data["json"] = servicesResp
 	} else {
@@ -235,12 +241,13 @@ func (c *ServicesController) GetAll() {
 		}
 
 		servicesResp := responses.ServicesResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Result:     serviceObj,
 			StatusDesc: "Services fetched successfully",
 		}
 		c.Data["json"] = servicesResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -257,40 +264,43 @@ func (c *ServicesController) Put() {
 	id, err := strconv.ParseInt(idStr, 0, 64)
 	if err != nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Result:     responses.ServiceObject{},
 			StatusDesc: "Invalid service id",
 		}
 		c.Data["json"] = serviceResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	v := models.Services{ServiceId: id}
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err != nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Result:     responses.ServiceObject{},
-			StatusDesc: "Invalid request body: " + err.Error(),
+			StatusDesc: "Invalid request body",
 		}
 		c.Data["json"] = serviceResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	if err := models.UpdateServicesById(&v); err == nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Result:     responses.ServiceObject{},
 			StatusDesc: "Service updated successfully",
 		}
 		c.Data["json"] = serviceResp
 	} else {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Result:     responses.ServiceObject{},
-			StatusDesc: "Failed to update Service: " + err.Error(),
+			StatusDesc: "Failed to update Service",
 		}
 		c.Data["json"] = serviceResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -306,28 +316,30 @@ func (c *ServicesController) Delete() {
 	id, err := strconv.ParseInt(idStr, 0, 64)
 	if err != nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Result:     responses.ServiceObject{},
 			StatusDesc: "Invalid service id",
 		}
 		c.Data["json"] = serviceResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	if err := models.DeleteServices(id); err == nil {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Result:     responses.ServiceObject{},
 			StatusDesc: "Service deleted successfully",
 		}
 		c.Data["json"] = serviceResp
 	} else {
 		serviceResp := responses.ServiceResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Result:     responses.ServiceObject{},
-			StatusDesc: "Failed to delete Service: " + err.Error(),
+			StatusDesc: "Failed to delete Service",
 		}
 		c.Data["json"] = serviceResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

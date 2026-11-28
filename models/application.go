@@ -1,8 +1,8 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -32,28 +32,31 @@ func init() {
 
 // AddApplication insert a new Application into database and returns
 // last inserted Id on success.
-func AddApplication(m *Application) (id int64, err error) {
+func AddApplication(m *Application, contexts ...context.Context) (id int64, err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
 // GetApplicationById retrieves Application by Id. Returns error if
 // Id doesn't exist
-func GetApplicationById(id int64) (v *Application, err error) {
+func GetApplicationById(id int64, contexts ...context.Context) (v *Application, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Application{ApplicationId: id}
-	if err = o.QueryTable(new(Application)).Filter("ApplicationId", id).One(v); err == nil {
+	if err = o.QueryTable(new(Application)).Filter("ApplicationId", id).OneWithCtx(ctx, v); err == nil {
 		o.LoadRelated(v, "ApplicationShops")
 		return v, nil
 	}
 	return nil, err
 }
 
-func GetApplicationByCode(code string) (v *Application, err error) {
+func GetApplicationByCode(code string, contexts ...context.Context) (v *Application, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Application{ApplicationCode: code}
-	if err = o.QueryTable(new(Application)).Filter("ApplicationCode", code).One(v); err == nil {
+	if err = o.QueryTable(new(Application)).Filter("ApplicationCode", code).OneWithCtx(ctx, v); err == nil {
 		o.LoadRelated(v, "ApplicationShops")
 		return v, nil
 	}
@@ -63,7 +66,8 @@ func GetApplicationByCode(code string) (v *Application, err error) {
 // GetAllApplication retrieves all Application matches certain condition. Returns empty list if
 // no records exist
 func GetAllApplication(query map[string]string, fields []string, sortby []string, order []string,
-	offset int64, limit int64) (ml []interface{}, err error) {
+	offset int64, limit int64, contexts ...context.Context) (ml []interface{}, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Application))
 	// query k=v
@@ -113,7 +117,7 @@ func GetAllApplication(query map[string]string, fields []string, sortby []string
 
 	var l []Application
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -136,30 +140,26 @@ func GetAllApplication(query map[string]string, fields []string, sortby []string
 
 // UpdateApplication updates Application by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateApplicationById(m *Application) (err error) {
+func UpdateApplicationById(m *Application, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := Application{ApplicationId: m.ApplicationId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.UpdateWithCtx(ctx, m)
 	}
 	return
 }
 
 // DeleteApplication deletes Application by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteApplication(id int64) (err error) {
+func DeleteApplication(id int64, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := Application{ApplicationId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Application{ApplicationId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.DeleteWithCtx(ctx, &Application{ApplicationId: id})
 	}
 	return
 }

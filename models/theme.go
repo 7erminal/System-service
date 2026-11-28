@@ -1,8 +1,8 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -28,27 +28,30 @@ func init() {
 
 // AddTheme insert a new Theme into database and returns
 // last inserted Id on success.
-func AddTheme(m *Theme) (id int64, err error) {
+func AddTheme(m *Theme, contexts ...context.Context) (id int64, err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
 // GetThemeById retrieves Theme by Id. Returns error if
 // Id doesn't exist
-func GetThemeById(id int64) (v *Theme, err error) {
+func GetThemeById(id int64, contexts ...context.Context) (v *Theme, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Theme{ThemeId: id}
-	if err = o.QueryTable(new(Theme)).Filter("ThemeId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Theme)).Filter("ThemeId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
 }
 
-func GetThemeByCode(code string) (v *Theme, err error) {
+func GetThemeByCode(code string, contexts ...context.Context) (v *Theme, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &Theme{ThemeCode: code}
-	if err = o.QueryTable(new(Theme)).Filter("ThemeCode", code).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Theme)).Filter("ThemeCode", code).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -57,7 +60,8 @@ func GetThemeByCode(code string) (v *Theme, err error) {
 // GetAllTheme retrieves all Theme matches certain condition. Returns empty list if
 // no records exist
 func GetAllTheme(query map[string]string, fields []string, sortby []string, order []string,
-	offset int64, limit int64) (ml []interface{}, err error) {
+	offset int64, limit int64, contexts ...context.Context) (ml []interface{}, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Theme))
 	// query k=v
@@ -107,7 +111,7 @@ func GetAllTheme(query map[string]string, fields []string, sortby []string, orde
 
 	var l []Theme
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -130,30 +134,26 @@ func GetAllTheme(query map[string]string, fields []string, sortby []string, orde
 
 // UpdateTheme updates Theme by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateThemeById(m *Theme) (err error) {
+func UpdateThemeById(m *Theme, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := Theme{ThemeId: m.ThemeId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.UpdateWithCtx(ctx, m)
 	}
 	return
 }
 
 // DeleteTheme deletes Theme by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteTheme(id int64) (err error) {
+func DeleteTheme(id int64, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := Theme{ThemeId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Theme{ThemeId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.DeleteWithCtx(ctx, &Theme{ThemeId: id})
 	}
 	return
 }
