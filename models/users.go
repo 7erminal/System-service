@@ -1,8 +1,10 @@
 package models
 
 import (
-	"fmt"
+	"context"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -42,22 +44,29 @@ func init() {
 
 // AddUsers insert a new Users into database and returns
 // last inserted Id on success.
-func AddUsers(m *Users) (id int64, err error) {
+func AddUsers(ctx context.Context, m *Users) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "users")
+	}
 	return
 }
 
 // GetUsersById retrieves Users by username. Returns error if
 // Id doesn't exist
-func GetUsersByUsername(username string) (v *Users, err error) {
+func GetUsersByUsername(ctx context.Context, username string) (v *Users, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Users{Email: username}
-	if err = o.QueryTable(new(Users)).Filter("Email", username).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Users)).Filter("Email", username).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
-	} else if err = o.QueryTable(new(Users)).Filter("PhoneNumber", username).RelatedSel().One(v); err == nil {
+	} else if err = o.QueryTable(new(Users)).Filter("PhoneNumber", username).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
-	} else if err = o.QueryTable(new(Users)).Filter("Username", username).RelatedSel().One(v); err == nil {
+	} else if err = o.QueryTable(new(Users)).Filter("Username", username).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 
@@ -66,10 +75,12 @@ func GetUsersByUsername(username string) (v *Users, err error) {
 
 // GetUsersById retrieves Users by Id. Returns error if
 // Id doesn't exist
-func GetUsersById(id int64) (v *Users, err error) {
+func GetUsersById(ctx context.Context, id int64) (v *Users, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Users{UserId: id}
-	if err = o.QueryTable(new(Users)).Filter("UserId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Users)).Filter("UserId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -77,14 +88,18 @@ func GetUsersById(id int64) (v *Users, err error) {
 
 // UpdateUsers updates Users by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateUsersById(m *Users) (err error) {
+func UpdateUsersById(ctx context.Context, m *Users) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Users{UserId: m.UserId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "users", "rows", num)
 		}
 	}
 	return
@@ -92,14 +107,18 @@ func UpdateUsersById(m *Users) (err error) {
 
 // DeleteUsers deletes Users by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteUsers(id int64) (err error) {
+func DeleteUsers(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Users{UserId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Users{UserId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Users{UserId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "users", "rows", num)
 		}
 	}
 	return

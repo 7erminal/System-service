@@ -5,12 +5,13 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
+	"system_service/internal/observability"
 	"system_service/models"
 	"system_service/structs/requests"
 	"system_service/structs/responses"
-	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -39,26 +40,26 @@ func (c *CountriesController) Post() {
 	var v requests.CountriesRequestDTO
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 
-	if _, err := models.GetCountriesByCode(v.CountryCode); err != nil {
+	if _, err := models.GetCountriesByCode(c.Ctx.Request.Context(), v.CountryCode); err != nil {
 		currencyId, _ := strconv.ParseInt(v.CurrencyId, 10, 64)
-		if currency, err := models.GetCurrenciesById(currencyId); err == nil {
+		if currency, err := models.GetCurrenciesById(c.Ctx.Request.Context(), currencyId); err == nil {
 			var country models.Countries = models.Countries{Country: v.Country, CountryCode: v.CountryCode, DefaultCurrency: currency, DateCreated: time.Now(), DateModified: time.Now(), CreatedBy: 1, ModifiedBy: 1}
-			if _, err := models.AddCountries(&country); err == nil {
+			if _, err := models.AddCountries(c.Ctx.Request.Context(), &country); err == nil {
 				resp := responses.CountryResponseDTO{StatusCode: 200, Country: &country, StatusDesc: "Country added Successfully"}
 				c.Ctx.Output.SetStatus(200)
 				c.Data["json"] = resp
 			} else {
-				logs.Info("Error adding country ", err.Error())
+				observability.Logger(c.Ctx.Request.Context()).Info("Error adding country ")
 				resp := responses.CountryResponseDTO{StatusCode: 608, Country: nil, StatusDesc: "Error adding country"}
 				c.Data["json"] = resp
 			}
 		} else {
-			logs.Info("Error adding country ", err.Error())
+			observability.Logger(c.Ctx.Request.Context()).Info("Error adding country ")
 			resp := responses.CountryResponseDTO{StatusCode: 608, Country: nil, StatusDesc: "Error adding country"}
 			c.Data["json"] = resp
 		}
 	} else {
-		logs.Info("Country already exist")
+		observability.Logger(c.Ctx.Request.Context()).Info("Country already exist")
 		resp := responses.CountryResponseDTO{StatusCode: 502, Country: nil, StatusDesc: "Country exists"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
@@ -77,7 +78,7 @@ func (c *CountriesController) Post() {
 func (c *CountriesController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetCountriesById(id)
+	v, err := models.GetCountriesById(c.Ctx.Request.Context(), id)
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
@@ -140,9 +141,9 @@ func (c *CountriesController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllCountries(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllCountries(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Info("Error fetching countries ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).Info("Error fetching countries ")
 		resp := responses.CountriesResponseDTO{StatusCode: 608, Countries: nil, StatusDesc: "Error fetching countries"}
 		c.Data["json"] = resp
 	} else {
@@ -165,7 +166,7 @@ func (c *CountriesController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Countries{CountryId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateCountriesById(&v); err == nil {
+	if err := models.UpdateCountriesById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -183,7 +184,7 @@ func (c *CountriesController) Put() {
 func (c *CountriesController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteCountries(id); err == nil {
+	if err := models.DeleteCountries(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()

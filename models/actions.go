@@ -1,11 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -27,18 +29,25 @@ func init() {
 
 // AddActions insert a new Actions into database and returns
 // last inserted Id on success.
-func AddActions(m *Actions) (id int64, err error) {
+func AddActions(ctx context.Context, m *Actions) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "actions", "action_id", id)
+	}
 	return
 }
 
 // GetActionsById retrieves Actions by Id. Returns error if
 // Id doesn't exist
-func GetActionsById(id int64) (v *Actions, err error) {
+func GetActionsById(ctx context.Context, id int64) (v *Actions, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Actions{ActionId: id}
-	if err = o.QueryTable(new(Actions)).Filter("ActionId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Actions)).Filter("ActionId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -46,10 +55,12 @@ func GetActionsById(id int64) (v *Actions, err error) {
 
 // GetActionsById retrieves Actions by Id. Returns error if
 // Id doesn't exist
-func GetActionsByName(name string) (v *Actions, err error) {
+func GetActionsByName(ctx context.Context, name string) (v *Actions, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Actions{Action: name}
-	if err = o.QueryTable(new(Actions)).Filter("Action", name).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Actions)).Filter("Action", name).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -57,8 +68,10 @@ func GetActionsByName(name string) (v *Actions, err error) {
 
 // GetAllActions retrieves all Actions matches certain condition. Returns empty list if
 // no records exist
-func GetAllActions(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllActions(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Actions))
 	// query k=v
@@ -108,7 +121,7 @@ func GetAllActions(query map[string]string, fields []string, sortby []string, or
 
 	var l []Actions
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -131,14 +144,18 @@ func GetAllActions(query map[string]string, fields []string, sortby []string, or
 
 // UpdateActions updates Actions by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateActionsById(m *Actions) (err error) {
+func UpdateActionsById(ctx context.Context, m *Actions) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Actions{ActionId: m.ActionId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "actions", "action_id", v.ActionId, "rows", num)
 		}
 	}
 	return
@@ -146,14 +163,18 @@ func UpdateActionsById(m *Actions) (err error) {
 
 // DeleteActions deletes Actions by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteActions(id int64) (err error) {
+func DeleteActions(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Actions{ActionId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Actions{ActionId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Actions{ActionId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "actions", "action_id", v.ActionId, "rows", num)
 		}
 	}
 	return

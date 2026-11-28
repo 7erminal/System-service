@@ -1,11 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -28,18 +30,25 @@ func init() {
 
 // AddRole_permissions insert a new Role_permissions into database and returns
 // last inserted Id on success.
-func AddRole_permissions(m *Role_permissions) (id int64, err error) {
+func AddRole_permissions(ctx context.Context, m *Role_permissions) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "role_permissions", "role_permission_id", id)
+	}
 	return
 }
 
 // GetRole_permissionsById retrieves Role_permissions by Id. Returns error if
 // Id doesn't exist
-func GetRole_permissionsById(id int64) (v *Role_permissions, err error) {
+func GetRole_permissionsById(ctx context.Context, id int64) (v *Role_permissions, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Role_permissions{RolePermissionId: id}
-	if err = o.QueryTable(new(Role_permissions)).Filter("RolePermissionId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Role_permissions)).Filter("RolePermissionId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -47,8 +56,10 @@ func GetRole_permissionsById(id int64) (v *Role_permissions, err error) {
 
 // GetAllRole_permissions retrieves all Role_permissions matches certain condition. Returns empty list if
 // no records exist
-func GetAllRole_permissions(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllRole_permissions(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Role_permissions))
 	// query k=v
@@ -98,7 +109,7 @@ func GetAllRole_permissions(query map[string]string, fields []string, sortby []s
 
 	var l []Role_permissions
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -121,14 +132,18 @@ func GetAllRole_permissions(query map[string]string, fields []string, sortby []s
 
 // UpdateRole_permissions updates Role_permissions by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateRole_permissionsById(m *Role_permissions) (err error) {
+func UpdateRole_permissionsById(ctx context.Context, m *Role_permissions) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Role_permissions{RolePermissionId: m.RolePermissionId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "role_permissions", "role_permission_id", v.RolePermissionId, "rows", num)
 		}
 	}
 	return
@@ -136,14 +151,18 @@ func UpdateRole_permissionsById(m *Role_permissions) (err error) {
 
 // DeleteRole_permissions deletes Role_permissions by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteRole_permissions(id int64) (err error) {
+func DeleteRole_permissions(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Role_permissions{RolePermissionId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Role_permissions{RolePermissionId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Role_permissions{RolePermissionId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "role_permissions", "role_permission_id", v.RolePermissionId, "rows", num)
 		}
 	}
 	return

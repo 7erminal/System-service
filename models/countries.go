@@ -1,11 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -32,18 +34,25 @@ func (u *Countries) TableName() string {
 
 // AddCountries insert a new Countries into database and returns
 // last inserted Id on success.
-func AddCountries(m *Countries) (id int64, err error) {
+func AddCountries(ctx context.Context, m *Countries) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "countries", "country_id", id)
+	}
 	return
 }
 
 // GetCountriesById retrieves Countries by Id. Returns error if
 // Id doesn't exist
-func GetCountriesById(id int64) (v *Countries, err error) {
+func GetCountriesById(ctx context.Context, id int64) (v *Countries, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Countries{CountryId: id}
-	if err = o.QueryTable(new(Countries)).Filter("CountryId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Countries)).Filter("CountryId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -51,10 +60,12 @@ func GetCountriesById(id int64) (v *Countries, err error) {
 
 // GetCountriesByCode retrieves Countries by Code. Returns error if
 // Code doesn't exist
-func GetCountriesByCode(countryCode string) (v *Countries, err error) {
+func GetCountriesByCode(ctx context.Context, countryCode string) (v *Countries, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Countries{CountryCode: countryCode}
-	if err = o.QueryTable(new(Countries)).Filter("CountryCode", countryCode).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Countries)).Filter("CountryCode", countryCode).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -62,8 +73,10 @@ func GetCountriesByCode(countryCode string) (v *Countries, err error) {
 
 // GetAllCountries retrieves all Countries matches certain condition. Returns empty list if
 // no records exist
-func GetAllCountries(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllCountries(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Countries))
 	// query k=v
@@ -113,7 +126,7 @@ func GetAllCountries(query map[string]string, fields []string, sortby []string, 
 
 	var l []Countries
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.All(&l, fields...); err == nil {
+	if _, err = qs.AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -136,14 +149,18 @@ func GetAllCountries(query map[string]string, fields []string, sortby []string, 
 
 // UpdateCountries updates Countries by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateCountriesById(m *Countries) (err error) {
+func UpdateCountriesById(ctx context.Context, m *Countries) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Countries{CountryId: m.CountryId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "countries", "country_id", v.CountryId, "rows", num)
 		}
 	}
 	return
@@ -151,14 +168,18 @@ func UpdateCountriesById(m *Countries) (err error) {
 
 // DeleteCountries deletes Countries by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteCountries(id int64) (err error) {
+func DeleteCountries(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Countries{CountryId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Countries{CountryId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Countries{CountryId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "countries", "country_id", v.CountryId, "rows", num)
 		}
 	}
 	return

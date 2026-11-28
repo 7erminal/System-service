@@ -1,11 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -31,18 +33,25 @@ func init() {
 
 // AddStatus insert a new Status into database and returns
 // last inserted Id on success.
-func AddStatus(m *Status) (id int64, err error) {
+func AddStatus(ctx context.Context, m *Status) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "status", "status_id", id)
+	}
 	return
 }
 
 // GetStatusById retrieves Status by Id. Returns error if
 // Id doesn't exist
-func GetStatusById(id int64) (v *Status, err error) {
+func GetStatusById(ctx context.Context, id int64) (v *Status, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Status{StatusId: id}
-	if err = o.Read(v); err == nil {
+	if err = o.ReadWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -50,8 +59,10 @@ func GetStatusById(id int64) (v *Status, err error) {
 
 // GetAllStatus retrieves all Status matches certain condition. Returns empty list if
 // no records exist
-func GetAllStatus(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllStatus(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Status))
 	// query k=v
@@ -105,7 +116,7 @@ func GetAllStatus(query map[string]string, fields []string, sortby []string, ord
 
 	var l []Status
 	qs = qs.OrderBy(sortFields...)
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -128,14 +139,18 @@ func GetAllStatus(query map[string]string, fields []string, sortby []string, ord
 
 // UpdateStatus updates Status by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateStatusById(m *Status) (err error) {
+func UpdateStatusById(ctx context.Context, m *Status) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Status{StatusId: m.StatusId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "status", "status_id", v.StatusId, "rows", num)
 		}
 	}
 	return
@@ -143,14 +158,18 @@ func UpdateStatusById(m *Status) (err error) {
 
 // DeleteStatus deletes Status by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteStatus(id int64) (err error) {
+func DeleteStatus(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Status{StatusId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Status{StatusId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Status{StatusId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "status", "status_id", v.StatusId, "rows", num)
 		}
 	}
 	return
