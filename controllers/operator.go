@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -36,11 +37,12 @@ func (c *OperatorController) Post() {
 	var v models.Operator
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err != nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Operator:   nil,
-			StatusDesc: "Invalid request body: " + err.Error(),
+			StatusDesc: "Invalid request body",
 		}
 		c.Data["json"] = operatorResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -60,19 +62,20 @@ func (c *OperatorController) Post() {
 			Active:       v.Active,
 		}
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Operator:   &operatorObj,
 			StatusDesc: "Operator added successfully",
 		}
 		c.Data["json"] = operatorResp
 	} else {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Operator:   nil,
-			StatusDesc: "Failed to add Operator: " + err.Error(),
+			StatusDesc: "Failed to add Operator",
 		}
 		c.Data["json"] = operatorResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -88,20 +91,21 @@ func (c *OperatorController) GetOne() {
 	id, err := strconv.ParseInt(idStr, 0, 64)
 	if err != nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Operator:   nil,
 			StatusDesc: "Invalid operator id",
 		}
 		c.Data["json"] = operatorResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	v, err := models.GetOperatorById(id)
 	if err != nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Operator:   nil,
-			StatusDesc: "Failed to fetch Operator: " + err.Error(),
+			StatusDesc: "Failed to fetch Operator",
 		}
 		c.Data["json"] = operatorResp
 	} else {
@@ -118,12 +122,13 @@ func (c *OperatorController) GetOne() {
 			Active:       v.Active,
 		}
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Operator:   &operatorObj,
 			StatusDesc: "Operator fetched successfully",
 		}
 		c.Data["json"] = operatorResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -173,11 +178,12 @@ func (c *OperatorController) GetAll() {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
 				operatorsResp := responses.OperatorsResponseDTO{
-					StatusCode: 400,
+					StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 					Operator:   []responses.OperatorObject{},
 					StatusDesc: errors.New("Error: invalid query key/value pair").Error(),
 				}
 				c.Data["json"] = operatorsResp
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -189,9 +195,9 @@ func (c *OperatorController) GetAll() {
 	l, err := models.GetAllOperator(query, fields, sortby, order, offset, limit)
 	if err != nil {
 		operatorsResp := responses.OperatorsResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Operator:   []responses.OperatorObject{},
-			StatusDesc: "Failed to fetch Operators: " + err.Error(),
+			StatusDesc: "Failed to fetch Operators",
 		}
 		c.Data["json"] = operatorsResp
 	} else {
@@ -214,12 +220,13 @@ func (c *OperatorController) GetAll() {
 		}
 
 		operatorsResp := responses.OperatorsResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Operator:   operatorObj,
 			StatusDesc: "Operators fetched successfully",
 		}
 		c.Data["json"] = operatorsResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -236,40 +243,43 @@ func (c *OperatorController) Put() {
 	id, err := strconv.ParseInt(idStr, 0, 64)
 	if err != nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Operator:   nil,
 			StatusDesc: "Invalid operator id",
 		}
 		c.Data["json"] = operatorResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	v := models.Operator{OperatorId: id}
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err != nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Operator:   nil,
-			StatusDesc: "Invalid request body: " + err.Error(),
+			StatusDesc: "Invalid request body",
 		}
 		c.Data["json"] = operatorResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	if err := models.UpdateOperatorById(&v); err == nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Operator:   nil,
 			StatusDesc: "Operator updated successfully",
 		}
 		c.Data["json"] = operatorResp
 	} else {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Operator:   nil,
-			StatusDesc: "Failed to update Operator: " + err.Error(),
+			StatusDesc: "Failed to update Operator",
 		}
 		c.Data["json"] = operatorResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -285,28 +295,30 @@ func (c *OperatorController) Delete() {
 	id, err := strconv.ParseInt(idStr, 0, 64)
 	if err != nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 400,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400),
 			Operator:   nil,
 			StatusDesc: "Invalid operator id",
 		}
 		c.Data["json"] = operatorResp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 	if err := models.DeleteOperator(id); err == nil {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Operator:   nil,
 			StatusDesc: "Operator deleted successfully",
 		}
 		c.Data["json"] = operatorResp
 	} else {
 		operatorResp := responses.OperatorResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Operator:   nil,
-			StatusDesc: "Failed to delete Operator: " + err.Error(),
+			StatusDesc: "Failed to delete Operator",
 		}
 		c.Data["json"] = operatorResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

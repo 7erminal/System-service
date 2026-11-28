@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -10,7 +11,6 @@ import (
 	"system_service/structs/responses"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -73,25 +73,27 @@ func (c *CountriesController) Post() {
 					DateCreated:  country.DateCreated,
 					DateModified: country.DateModified,
 				}
-				resp := responses.CountryResponseDTO{StatusCode: 200, Result: &countryResp, StatusDesc: "Country added Successfully"}
+				resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &countryResp, StatusDesc: "Country added Successfully"}
 				c.Ctx.Output.SetStatus(200)
 				c.Data["json"] = resp
 			} else {
-				logs.Info("Error adding country ", err.Error())
-				resp := responses.CountryResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error adding country"}
+
+				resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error adding country"}
 				c.Data["json"] = resp
 			}
 		} else {
-			logs.Info("Error adding country ", err.Error())
-			resp := responses.CountryResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error adding country"}
+
+			resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error adding country"}
 			c.Data["json"] = resp
 		}
 	} else {
-		logs.Info("Country already exist")
-		resp := responses.CountryResponseDTO{StatusCode: 502, Result: nil, StatusDesc: "Country exists"}
+
+		resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 502), Result: nil, StatusDesc: "Country exists"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
 	}
+
+	observability.PrepareLegacy(&c.Controller)
 
 	c.ServeJSON()
 }
@@ -108,13 +110,13 @@ func (c *CountriesController) GetOne() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v, err := models.GetCountriesById(id)
 	if err != nil {
-		c.Data["json"] = err.Error()
-		logs.Error("Error fetching country by id ", err.Error())
-		resp := responses.CountryResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error fetching country by id"}
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
+
+		resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error fetching country by id"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
 		// c.Ctx.Output.SetStatus(403)
-		// c.Data["json"] = err.Error()
 	} else {
 		countryIdStr := strconv.FormatInt(v.CountryId, 10)
 		createdByStr := v.CreatedBy
@@ -134,10 +136,11 @@ func (c *CountriesController) GetOne() {
 			DateCreated:  v.DateCreated,
 			DateModified: v.DateModified,
 		}
-		resp := responses.CountryResponseDTO{StatusCode: 200, Result: &countryResp, StatusDesc: "Country fetched Successfully"}
+		resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &countryResp, StatusDesc: "Country fetched Successfully"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -152,13 +155,12 @@ func (c *CountriesController) GetOneByCode() {
 	code := c.Ctx.Input.Param(":code")
 	v, err := models.GetCountriesByCode(code)
 	if err != nil {
-		logs.Error("Error fetching country by code ", err.Error())
-		resp := responses.CountryResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error fetching country by code"}
+
+		resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error fetching country by code"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
 		// c.Ctx.Output.SetStatus(403)
 		//
-		// c.Data["json"] = err.Error()
 	} else {
 		countryIdStr := strconv.FormatInt(v.CountryId, 10)
 		createdByStr := v.CreatedBy
@@ -178,10 +180,11 @@ func (c *CountriesController) GetOneByCode() {
 			DateCreated:  v.DateCreated,
 			DateModified: v.DateModified,
 		}
-		resp := responses.CountryResponseDTO{StatusCode: 200, Result: &countryResp, StatusDesc: "Country fetched Successfully"}
+		resp := responses.CountryResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &countryResp, StatusDesc: "Country fetched Successfully"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -230,7 +233,9 @@ func (c *CountriesController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -241,8 +246,8 @@ func (c *CountriesController) GetAll() {
 
 	l, err := models.GetAllCountries(query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Info("Error fetching countries ", err.Error())
-		resp := responses.CountriesResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error fetching countries"}
+
+		resp := responses.CountriesResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error fetching countries"}
 		c.Data["json"] = resp
 	} else {
 		countriesResp := []responses.Countries{}
@@ -268,9 +273,10 @@ func (c *CountriesController) GetAll() {
 			}
 			countriesResp = append(countriesResp, m)
 		}
-		resp := responses.CountriesResponseDTO{StatusCode: 200, Result: &countriesResp, StatusDesc: "Countries fetched successfully"}
+		resp := responses.CountriesResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &countriesResp, StatusDesc: "Countries fetched successfully"}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -290,8 +296,10 @@ func (c *CountriesController) Put() {
 	if err := models.UpdateCountriesById(&v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -308,7 +316,9 @@ func (c *CountriesController) Delete() {
 	if err := models.DeleteCountries(id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

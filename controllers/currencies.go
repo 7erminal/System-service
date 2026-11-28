@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -11,7 +12,6 @@ import (
 	"system_service/structs/responses"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -55,26 +55,27 @@ func (c *CurrenciesController) Post() {
 			ModifiedBy:   userid,
 			Active:       1,
 		}
-		if _, err := models.AddCurrencies(&currency); err == nil {
+		if _, err := models.AddCurrencies(&currency, c.Ctx.Request.Context()); err == nil {
 			currencyIdStr := strconv.FormatInt(currency.CurrencyId, 10)
 			currencyResp := responses.Currencies{
 				CurrencyId: currencyIdStr,
 				Symbol:     currency.Symbol,
 				Currency:   currency.Currency,
 			}
-			resp := responses.CurrencyResponseDTO{StatusCode: 200, Result: &currencyResp, StatusDesc: "Currency added successfully"}
+			resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &currencyResp, StatusDesc: "Currency added successfully"}
 			c.Ctx.Output.SetStatus(200)
 			c.Data["json"] = resp
 		} else {
-			logs.Error("Error adding currency ", err.Error())
-			resp := responses.CurrencyResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error adding currency"}
+
+			resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error adding currency"}
 			c.Data["json"] = resp
 		}
 	} else {
-		logs.Info("Error::: User not found ")
-		resp := responses.CurrencyResponseDTO{StatusCode: 500, Result: nil, StatusDesc: "Error adding currency"}
+
+		resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500), Result: nil, StatusDesc: "Error adding currency"}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -88,15 +89,15 @@ func (c *CurrenciesController) Post() {
 func (c *CurrenciesController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetCurrenciesById(id)
+	v, err := models.GetCurrenciesById(id, c.Ctx.Request.Context())
 	if err != nil {
-		c.Data["json"] = err.Error()
-		logs.Error("Error fetching currency by id ", err.Error())
-		resp := responses.CurrencyResponseDTO{StatusCode: 608, Result: nil, StatusDesc: "Error fetching currency by id"}
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
+
+		resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 608), Result: nil, StatusDesc: "Error fetching currency by id"}
 		c.Ctx.Output.SetStatus(200)
 		c.Data["json"] = resp
 		// c.Ctx.Output.SetStatus(403)
-		// c.Data["json"] = err.Error()
 	} else {
 		currencyIdStr := strconv.FormatInt(v.CurrencyId, 10)
 		currencyResp := responses.Currencies{
@@ -104,9 +105,10 @@ func (c *CurrenciesController) GetOne() {
 			Symbol:     v.Symbol,
 			Currency:   v.Currency,
 		}
-		resp := responses.CurrencyResponseDTO{StatusCode: 200, Result: &currencyResp, StatusDesc: "Currency fetched successfully"}
+		resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &currencyResp, StatusDesc: "Currency fetched successfully"}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -119,9 +121,10 @@ func (c *CurrenciesController) GetOne() {
 // @router /name/:name [get]
 func (c *CurrenciesController) GetOneByName() {
 	name := c.Ctx.Input.Param(":name")
-	v, err := models.GetCurrenciesByName(name)
+	v, err := models.GetCurrenciesByName(name, c.Ctx.Request.Context())
 	if err != nil {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 	} else {
 		currencyIdStr := strconv.FormatInt(v.CurrencyId, 10)
 		currencyResp := responses.Currencies{
@@ -129,9 +132,10 @@ func (c *CurrenciesController) GetOneByName() {
 			Symbol:     v.Symbol,
 			Currency:   v.Currency,
 		}
-		resp := responses.CurrencyResponseDTO{StatusCode: 200, Result: &currencyResp, StatusDesc: "Currency fetched successfully"}
+		resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &currencyResp, StatusDesc: "Currency fetched successfully"}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -144,9 +148,10 @@ func (c *CurrenciesController) GetOneByName() {
 // @router /symbol/:symbol [get]
 func (c *CurrenciesController) GetOneBySymbol() {
 	symbol := c.Ctx.Input.Param(":symbol")
-	v, err := models.GetCurrenciesBySymbol(symbol)
+	v, err := models.GetCurrenciesBySymbol(symbol, c.Ctx.Request.Context())
 	if err != nil {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 	} else {
 		currencyIdStr := strconv.FormatInt(v.CurrencyId, 10)
 		currencyResp := responses.Currencies{
@@ -154,9 +159,10 @@ func (c *CurrenciesController) GetOneBySymbol() {
 			Symbol:     v.Symbol,
 			Currency:   v.Currency,
 		}
-		resp := responses.CurrencyResponseDTO{StatusCode: 200, Result: &currencyResp, StatusDesc: "Currency fetched successfully"}
+		resp := responses.CurrencyResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &currencyResp, StatusDesc: "Currency fetched successfully"}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -205,7 +211,9 @@ func (c *CurrenciesController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -214,10 +222,10 @@ func (c *CurrenciesController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllCurrencies(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllCurrencies(query, fields, sortby, order, offset, limit, c.Ctx.Request.Context())
 	if err != nil {
-		logs.Error("Error fetching currencies ", err.Error())
-		resp := responses.CurrenciesResponseDTO{StatusCode: 605, Result: nil, StatusDesc: "Error fetching currencies"}
+
+		resp := responses.CurrenciesResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 605), Result: nil, StatusDesc: "Error fetching currencies"}
 		c.Data["json"] = resp
 	} else {
 		currenciesResp := []responses.Currencies{}
@@ -231,9 +239,10 @@ func (c *CurrenciesController) GetAll() {
 			}
 			currenciesResp = append(currenciesResp, m)
 		}
-		resp := responses.CurrenciesResponseDTO{StatusCode: 200, Result: &currenciesResp, StatusDesc: "Currencies fetched successfully"}
+		resp := responses.CurrenciesResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: &currenciesResp, StatusDesc: "Currencies fetched successfully"}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -250,11 +259,13 @@ func (c *CurrenciesController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Currencies{CurrencyId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateCurrenciesById(&v); err == nil {
+	if err := models.UpdateCurrenciesById(&v, c.Ctx.Request.Context()); err == nil {
 		c.Data["json"] = "OK"
 	} else {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -268,10 +279,12 @@ func (c *CurrenciesController) Put() {
 func (c *CurrenciesController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteCurrencies(id); err == nil {
+	if err := models.DeleteCurrencies(id, c.Ctx.Request.Context()); err == nil {
 		c.Data["json"] = "OK"
 	} else {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

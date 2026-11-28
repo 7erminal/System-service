@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -66,27 +67,28 @@ func (c *BillersController) Post() {
 				Operator:     biller.Operator.OperatorCode,
 			}
 			billerResp := responses.BillerResponseDTO{
-				StatusCode: 200,
+				StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 				Biller:     &billerObj,
 				StatusDesc: "Biller added successfully",
 			}
 			c.Data["json"] = billerResp
 		} else {
 			billerResp := responses.BillerResponseDTO{
-				StatusCode: 500,
+				StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 				Biller:     nil,
-				StatusDesc: "Failed to add Biller: " + err.Error(),
+				StatusDesc: "Failed to add Biller",
 			}
 			c.Data["json"] = billerResp
 		}
 	} else {
 		billerResp := responses.BillerResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Biller:     nil,
-			StatusDesc: "Failed to add Biller: " + err.Error(),
+			StatusDesc: "Failed to add Biller",
 		}
 		c.Data["json"] = billerResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -105,9 +107,9 @@ func (c *BillersController) GetOne() {
 		v, err = models.GetBillerByCode(idStr)
 		if err != nil {
 			billerResp := responses.BillerResponseDTO{
-				StatusCode: 500,
+				StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 				Biller:     nil,
-				StatusDesc: "Failed to fetch Biller: " + err.Error(),
+				StatusDesc: "Failed to fetch Biller",
 			}
 			c.Data["json"] = billerResp
 		} else {
@@ -124,7 +126,7 @@ func (c *BillersController) GetOne() {
 				Operator:     v.Operator.OperatorCode,
 			}
 			billerResp := responses.BillerResponseDTO{
-				StatusCode: 200,
+				StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 				Biller:     &billerObj,
 				StatusDesc: "Biller fetched successfully",
 			}
@@ -144,12 +146,13 @@ func (c *BillersController) GetOne() {
 			Operator:     v.Operator.OperatorCode,
 		}
 		billerResp := responses.BillerResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Biller:     &billerObj,
 			StatusDesc: "Biller fetched successfully",
 		}
 		c.Data["json"] = billerResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -198,7 +201,9 @@ func (c *BillersController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -210,9 +215,9 @@ func (c *BillersController) GetAll() {
 	l, err := models.GetAllBillers(query, fields, sortby, order, offset, limit)
 	if err != nil {
 		billersResp := responses.BillersResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Result:     []responses.BillerObject{},
-			StatusDesc: err.Error(),
+			StatusDesc: "Failed to fetch Billers",
 		}
 		c.Data["json"] = billersResp
 	} else {
@@ -237,12 +242,13 @@ func (c *BillersController) GetAll() {
 		}
 
 		billersResp := responses.BillersResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Result:     billerObj,
 			StatusDesc: "Billers fetched successfully",
 		}
 		c.Data["json"] = billersResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -261,19 +267,20 @@ func (c *BillersController) Put() {
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 	if err := models.UpdateBillersById(&v); err == nil {
 		billerResp := responses.BillerResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Biller:     nil,
 			StatusDesc: "Biller updated successfully",
 		}
 		c.Data["json"] = billerResp
 	} else {
 		billerResp := responses.BillerResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Biller:     nil,
-			StatusDesc: "Failed to update Biller: " + err.Error(),
+			StatusDesc: "Failed to update Biller",
 		}
 		c.Data["json"] = billerResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -289,18 +296,19 @@ func (c *BillersController) Delete() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	if err := models.DeleteBillers(id); err == nil {
 		billerResp := responses.BillerResponseDTO{
-			StatusCode: 200,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200),
 			Biller:     nil,
 			StatusDesc: "Biller deleted successfully",
 		}
 		c.Data["json"] = billerResp
 	} else {
 		billerResp := responses.BillerResponseDTO{
-			StatusCode: 500,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 500),
 			Biller:     nil,
-			StatusDesc: "Failed to delete Biller: " + err.Error(),
+			StatusDesc: "Failed to delete Biller",
 		}
 		c.Data["json"] = billerResp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

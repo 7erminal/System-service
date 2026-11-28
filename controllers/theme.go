@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -10,7 +11,6 @@ import (
 	"system_service/structs/responses"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -46,8 +46,6 @@ func (c *ThemeController) Post() {
 	statusMessage := "Bad Request"
 	var result responses.ThemeResponseData
 
-	logs.Info("Request received: ", req)
-
 	v := models.Theme{
 		ThemeCode:  req.ThemeCode,
 		ThemeName:  req.ThemeName,
@@ -55,7 +53,7 @@ func (c *ThemeController) Post() {
 		ModifiedBy: req.AddedBy,
 		Active:     1,
 	}
-	if _, err := models.AddTheme(&v); err == nil {
+	if _, err := models.AddTheme(&v, c.Ctx.Request.Context()); err == nil {
 		c.Ctx.Output.SetStatus(201)
 		statusCode = 200
 		statusMessage = "Theme created successfully. Creating configuration for the theme..."
@@ -69,11 +67,11 @@ func (c *ThemeController) Post() {
 			Active:          1,
 		}
 
-		if _, err := models.AddTheme_configs(&themeConfig); err == nil {
+		if _, err := models.AddTheme_configs(&themeConfig, c.Ctx.Request.Context()); err == nil {
 			statusMessage += " Theme configuration created successfully."
 		} else {
 			statusCode = 500
-			statusMessage = "Internal server error: " + err.Error()
+			statusMessage = "Internal server error"
 		}
 
 		themeConfigsResp := []responses.ThemeConfigData{
@@ -96,17 +94,19 @@ func (c *ThemeController) Post() {
 		}
 
 	} else {
-		c.Data["json"] = err.Error()
+		observability.BusinessError(c.Ctx.Request.Context(), "legacy_error")
+		c.Data["json"] = "Internal server error"
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	}
 	response := responses.ThemeResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Response in json:: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -119,9 +119,9 @@ func (c *ThemeController) Post() {
 // @router /:id [get]
 func (c *ThemeController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
-	logs.Info("Request received: id=", idStr)
+
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetThemeById(id)
+	v, err := models.GetThemeById(id, c.Ctx.Request.Context())
 	statusCode := 400
 	statusMessage := "Bad Request"
 	var result responses.ThemeResponseData
@@ -153,12 +153,13 @@ func (c *ThemeController) GetOne() {
 	}
 
 	response := responses.ThemeResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Response in json:: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -181,8 +182,6 @@ func (c *ThemeController) GetAll() {
 	var query = make(map[string]string)
 	var limit int64 = 10
 	var offset int64
-
-	logs.Info("GetAll request received")
 
 	statusCode := 400
 	statusMessage := "Bad Request"
@@ -213,7 +212,9 @@ func (c *ThemeController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -222,10 +223,10 @@ func (c *ThemeController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllTheme(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllTheme(query, fields, sortby, order, offset, limit, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	} else {
 		statusCode = 200
 		statusMessage = "Themes retrieved successfully"
@@ -259,12 +260,13 @@ func (c *ThemeController) GetAll() {
 	}
 
 	response := responses.ThemeResponseList{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        result,
 	}
-	logs.Info("GetAll response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -282,40 +284,39 @@ func (c *ThemeController) Put() {
 	var req requests.UpdateThemeRequest
 	json.Unmarshal(c.Ctx.Input.RequestBody, &req)
 
-	logs.Info("Put request received: id=", idStr, " body=", req)
-
 	statusCode := 400
 	statusMessage := "Bad Request"
 	var result responses.ThemeResponseData
 
 	// Check if the theme exists
-	_, err := models.GetThemeById(id)
+	_, err := models.GetThemeById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
 		response := responses.ThemeResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
-		logs.Info("Put response: ", response)
+
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	theme, err := models.GetThemeById(id)
+	theme, err := models.GetThemeById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
 	} else {
-		themeConfig, err := models.GetTheme_configsByThemeId(theme.ThemeId)
+		themeConfig, err := models.GetTheme_configsByThemeId(theme.ThemeId, c.Ctx.Request.Context())
 		if err != nil {
 			statusCode = 404
 			statusMessage = "Theme configuration not found"
 		} else {
 			themeConfig.ThemeProperties = req.Config
-			if err := models.UpdateTheme_configsById(themeConfig); err == nil {
+			if err := models.UpdateTheme_configsById(themeConfig, c.Ctx.Request.Context()); err == nil {
 				statusCode = 200
 				statusMessage = "Theme updated successfully"
 				themeConfigsResp := []responses.ThemeConfigData{
@@ -337,18 +338,19 @@ func (c *ThemeController) Put() {
 				}
 			} else {
 				statusCode = 500
-				statusMessage = "Internal server error: " + err.Error()
+				statusMessage = "Internal server error"
 			}
 		}
 	}
 
 	response := responses.ThemeResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Put response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -372,26 +374,29 @@ func (c *ThemeController) AddThemeConfig() {
 
 	if err != nil {
 		statusMessage = "Invalid theme id"
-		response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
+		response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
 	if strings.TrimSpace(req.Config) == "" {
 		statusMessage = "config is required"
-		response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
+		response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	theme, err := models.GetThemeById(id)
+	theme, err := models.GetThemeById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
-		response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
+		response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -402,11 +407,11 @@ func (c *ThemeController) AddThemeConfig() {
 		ThemeProperties: req.Config,
 	}
 
-	if _, err := models.AddTheme_configs(&themeConfig); err != nil {
+	if _, err := models.AddTheme_configs(&themeConfig, c.Ctx.Request.Context()); err != nil {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	} else {
-		freshTheme, getErr := models.GetThemeById(id)
+		freshTheme, getErr := models.GetThemeById(id, c.Ctx.Request.Context())
 		if getErr != nil {
 			statusCode = 500
 			statusMessage = "Theme config added but failed to fetch updated theme"
@@ -434,9 +439,10 @@ func (c *ThemeController) AddThemeConfig() {
 		}
 	}
 
-	response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
-	logs.Info("AddThemeConfig response: ", response)
+	response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -457,37 +463,40 @@ func (c *ThemeController) RemoveThemeConfig() {
 
 	if err != nil {
 		statusMessage = "Invalid theme config id"
-		response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
+		response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	themeConfig, err := models.GetTheme_configsById(id)
+	themeConfig, err := models.GetTheme_configsById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme configuration not found"
-		response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
+		response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	theme, err := models.GetThemeById(themeConfig.Theme.ThemeId)
+	theme, err := models.GetThemeById(themeConfig.Theme.ThemeId, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
-		response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
+		response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	if err := models.DeleteTheme_configs(id); err != nil {
+	if err := models.DeleteTheme_configs(id, c.Ctx.Request.Context()); err != nil {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	} else {
-		freshTheme, getErr := models.GetThemeById(theme.ThemeId)
+		freshTheme, getErr := models.GetThemeById(theme.ThemeId, c.Ctx.Request.Context())
 		if getErr != nil {
 			statusCode = 500
 			statusMessage = "Theme config removed but failed to fetch updated theme"
@@ -515,9 +524,10 @@ func (c *ThemeController) RemoveThemeConfig() {
 		}
 	}
 
-	response := responses.ThemeResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &result}
-	logs.Info("RemoveThemeConfig response: ", response)
+	response := responses.ThemeResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &result}
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -532,28 +542,27 @@ func (c *ThemeController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 
-	logs.Info("Delete request received: id=", idStr)
-
 	statusCode := 400
 	statusMessage := "Bad Request"
 	var result responses.ThemeResponseData
 
 	// Check if the theme exists
-	_, err := models.GetThemeById(id)
+	_, err := models.GetThemeById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
 		response := responses.ThemeResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
-		logs.Info("Delete response: ", response)
+
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
-	if err := models.DeleteTheme(id); err == nil {
+	if err := models.DeleteTheme(id, c.Ctx.Request.Context()); err == nil {
 		statusCode = 200
 		statusMessage = "Theme deleted successfully"
 		result = responses.ThemeResponseData{
@@ -562,14 +571,15 @@ func (c *ThemeController) Delete() {
 
 	} else {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	}
 	response := responses.ThemeResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Delete response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

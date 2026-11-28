@@ -6,14 +6,11 @@ import (
 	"system_service/api"
 	"system_service/structs/responses"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
 func GetUserDetails(c *beego.Controller, userid string) (resp responses.UserResponseDTO) {
 	host, _ := beego.AppConfig.String("customerBaseUrl")
-
-	logs.Info("Getting user details ", userid)
 
 	request := api.NewRequest(
 		host,
@@ -24,33 +21,28 @@ func GetUserDetails(c *beego.Controller, userid string) (resp responses.UserResp
 	client := api.Client{
 		Request: request,
 		Type_:   "params",
+		InternalCustomerOrigin: host,
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequestContext(c.Ctx.Request.Context())
 	if err != nil {
-		logs.Error("client.Error: %v", err)
-		c.Data["json"] = err.Error()
-	}
+        panic("customer service request failed")
+    }
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
 	if err != nil {
-		c.Data["json"] = err.Error()
+		c.Data["json"] = "Internal server error"
 	}
 
-	logs.Info("Raw response received is ", res)
 	// data := map[string]interface{}{}
 	var data responses.UserResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
-
-	logs.Info("Resp is ", data)
 
 	return data
 }
 
 func GetShop(c *beego.Controller, shopid string) (resp responses.ShopResponse) {
 	host, _ := beego.AppConfig.String("customerBaseUrl")
-
-	logs.Info("Getting shop details ", shopid)
 
 	request := api.NewRequest(
 		host,
@@ -61,25 +53,22 @@ func GetShop(c *beego.Controller, shopid string) (resp responses.ShopResponse) {
 	client := api.Client{
 		Request: request,
 		Type_:   "params",
+		InternalCustomerOrigin: host,
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequestContext(c.Ctx.Request.Context())
 	if err != nil {
-		logs.Error("client.Error: %v", err)
-		c.Data["json"] = err.Error()
-	}
+        panic("customer service request failed")
+    }
 	defer res.Body.Close()
 	read, err := io.ReadAll(res.Body)
 	if err != nil {
-		c.Data["json"] = err.Error()
+		c.Data["json"] = "Internal server error"
 	}
 
-	logs.Info("Raw response received is ", res)
 	// data := map[string]interface{}{}
 	var data responses.ShopResponse
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
-
-	logs.Info("Resp is ", data)
 
 	return data
 }

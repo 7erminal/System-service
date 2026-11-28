@@ -2,7 +2,6 @@ package models
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -126,10 +125,7 @@ func UpdateRole_permissionsById(m *Role_permissions) (err error) {
 	v := Role_permissions{RolePermissionId: m.RolePermissionId}
 	// ascertain id exists in the database
 	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+		_, err = o.Update(m)
 	}
 	return
 }
@@ -141,10 +137,7 @@ func DeleteRole_permissions(id int64) (err error) {
 	v := Role_permissions{RolePermissionId: id}
 	// ascertain id exists in the database
 	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Role_permissions{RolePermissionId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+		_, err = o.Delete(&Role_permissions{RolePermissionId: id})
 	}
 	return
 }

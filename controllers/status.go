@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"system_service/observability"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -9,7 +10,6 @@ import (
 	"system_service/structs/requests"
 	"system_service/structs/responses"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -53,7 +53,7 @@ func (c *StatusController) Post() {
 		statusCode = 200
 		message = "CreateStatus success"
 		resp := responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result: &responses.StatusResponseDTO{
 				Status:     v.Status,
@@ -64,11 +64,12 @@ func (c *StatusController) Post() {
 		c.Data["json"] = resp
 	} else {
 		c.Data["json"] = responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     nil,
 		}
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -87,11 +88,11 @@ func (c *StatusController) GetOne() {
 	message := "GetStatusById error"
 	resp := responses.StatusResponseDTO{}
 	if err != nil {
-		logs.Error(err)
+
 		statusCode = 608
 		message = "GetStatusById error"
 		c.Data["json"] = responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     nil,
 		}
@@ -104,12 +105,13 @@ func (c *StatusController) GetOne() {
 			StatusId:   v.StatusId,
 		}
 		response := responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     &resp,
 		}
 		c.Data["json"] = response
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -158,7 +160,9 @@ func (c *StatusController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -172,10 +176,9 @@ func (c *StatusController) GetAll() {
 
 	l, err := models.GetAllStatus(query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Error("GetAllStatus error: ", err)
-		resp := responses.StatusListResponse{StatusCode: statusCode, StatusDesc: message, Result: nil}
+
+		resp := responses.StatusListResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusDesc: message, Result: nil}
 		c.Data["json"] = resp
-		// c.Data["json"] = err.Error()
 	} else {
 		statusCode = 200
 		message = "GetAllStatus success"
@@ -195,9 +198,10 @@ func (c *StatusController) GetAll() {
 			}
 			statusDTOs = append(statusDTOs, statusDTO)
 		}
-		resp := responses.StatusListResponse{StatusCode: statusCode, StatusDesc: message, Result: &statusDTOs}
+		resp := responses.StatusListResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusDesc: message, Result: &statusDTOs}
 		c.Data["json"] = resp
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -232,18 +236,19 @@ func (c *StatusController) Put() {
 			Status:     v.Status,
 		}
 		c.Data["json"] = responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     &resp,
 		}
 	} else {
-		logs.Error("UpdateStatus error: ", err)
+
 		c.Data["json"] = responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     nil,
 		}
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -261,19 +266,20 @@ func (c *StatusController) Delete() {
 		statusCode := 200
 		message := "DeleteStatus success"
 		c.Data["json"] = responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     nil,
 		}
 	} else {
 		statusCode := 608
 		message := "DeleteStatus error"
-		logs.Error("DeleteStatus error: ", err)
+
 		c.Data["json"] = responses.StatusResponse{
-			StatusCode: statusCode,
+			StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusDesc: message,
 			Result:     nil,
 		}
 	}
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }

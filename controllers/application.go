@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"system_service/observability"
+	"system_service/trace"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +15,6 @@ import (
 	"system_service/structs/responses"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -55,9 +56,7 @@ func (c *ApplicationController) Post() {
 	statusMessage := "Bad Request"
 	var result responses.ApplicationResponseData
 
-	logs.Info("Post request received: ", req)
-
-	theme, err := models.GetThemeByCode(req.ThemeCode)
+	theme, err := models.GetThemeByCode(req.ThemeCode, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
@@ -74,7 +73,8 @@ func (c *ApplicationController) Post() {
 			ApplicationImage: req.ApplicationImage,
 			Active:           1,
 		}
-		if id, err := models.AddApplication(&v); err == nil {
+		if id, err := models.AddApplication(&v, c.Ctx.Request.Context()); err == nil {
+            trace.Logger(c.Ctx.Request.Context()).Info("application created", "application_id", id)
 
 			statusCode = 200
 			statusMessage = "Application created. Adding theme association."
@@ -83,8 +83,7 @@ func (c *ApplicationController) Post() {
 				Application: &v,
 				Theme:       theme,
 			}
-			if apthid, err := models.AddApplication_themes(&apt); err == nil {
-				logs.Info("ApplicationTheme created with ID: ", apthid)
+			if _, err := models.AddApplication_themes(&apt, c.Ctx.Request.Context()); err == nil {
 
 				c.Ctx.Output.SetStatus(201)
 				statusCode = 200
@@ -110,21 +109,22 @@ func (c *ApplicationController) Post() {
 					Theme:            &themeResp,
 				}
 			} else {
-				logs.Error("Error creating ApplicationTheme: ", err)
+
 			}
 		} else {
 			statusCode = 500
-			statusMessage = "Internal server error: " + err.Error()
+			statusMessage = "Internal server error"
 		}
 	}
 
 	response := responses.ApplicationResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Post response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -137,8 +137,8 @@ func (c *ApplicationController) Post() {
 // @router /:code [get]
 func (c *ApplicationController) GetOne() {
 	code := c.Ctx.Input.Param(":code")
-	logs.Info("GetOne request received: code=", code)
-	a, err := models.GetApplicationByCode(code)
+
+	a, err := models.GetApplicationByCode(code, c.Ctx.Request.Context())
 
 	statusCode := 400
 	statusMessage := "Bad Request"
@@ -148,9 +148,9 @@ func (c *ApplicationController) GetOne() {
 		statusCode = 404
 		statusMessage = "Application not found"
 	} else {
-		logs.Info("Application retrieved: ", a)
-		logs.Info("Application shops retrieved: ", a.ApplicationShops)
-		v, erra := models.GetApplication_themesByApplicationId(a.ApplicationId)
+
+
+		v, erra := models.GetApplication_themesByApplicationId(a.ApplicationId, c.Ctx.Request.Context())
 		if erra == nil {
 			statusCode = 200
 			statusMessage = "Application retrieved successfully"
@@ -179,7 +179,6 @@ func (c *ApplicationController) GetOne() {
 				ModifiedBy:   v.Theme.ModifiedBy,
 			}
 
-			logs.Info("Application shops retrieved :: ", a.ApplicationShops)
 			appShops := []responses.ApplicationShopResponseData{}
 			for _, as := range a.ApplicationShops {
 				shopResp := functions.GetShop(&c.Controller, as.Shop)
@@ -231,12 +230,13 @@ func (c *ApplicationController) GetOne() {
 	}
 
 	response := responses.ApplicationResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("GetOne response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -259,8 +259,6 @@ func (c *ApplicationController) GetAll() {
 	var query = make(map[string]string)
 	var limit int64 = 10
 	var offset int64
-
-	logs.Info("GetAll request received")
 
 	statusCode := 400
 	statusMessage := "Bad Request"
@@ -291,7 +289,9 @@ func (c *ApplicationController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -300,10 +300,10 @@ func (c *ApplicationController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllApplication_themes(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllApplication_themes(query, fields, sortby, order, offset, limit, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	} else {
 		statusCode = 200
 		statusMessage = "Applications retrieved successfully"
@@ -330,7 +330,7 @@ func (c *ApplicationController) GetAll() {
 			appShops := []responses.ApplicationShopResponseData{}
 			shopQuery := make(map[string]string)
 			shopQuery["Application"] = strconv.FormatInt(m.Application.ApplicationId, 10)
-			if shops, err := models.GetAllApplicationShops(shopQuery, []string{}, []string{}, []string{}, 0, 1000); err == nil {
+			if shops, err := models.GetAllApplicationShops(shopQuery, []string{}, []string{}, []string{}, 0, 1000, c.Ctx.Request.Context()); err == nil {
 				for _, shop := range shops {
 					s := shop.(models.ApplicationShops)
 					appShops = append(appShops, responses.ApplicationShopResponseData{
@@ -383,19 +383,19 @@ func (c *ApplicationController) GetAll() {
 	}
 
 	responseList := result
-	logs.Info("Number of applications retrieved: ", len(responseList))
 
 	respData := responses.ApplicationsData{
 		Data:  &responseList,
 		Count: len(responseList),
 	}
 	response := responses.ApplicationsResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        respData,
 	}
-	logs.Info("GetAll response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -413,24 +413,23 @@ func (c *ApplicationController) Put() {
 	var req requests.ApplicationRequest
 	json.Unmarshal(c.Ctx.Input.RequestBody, &req)
 
-	logs.Info("Put request received: id=", idStr, " body=", req)
-
 	statusCode := 400
 	statusMessage := "Bad Request"
 	var result responses.ApplicationResponseData
 
 	// Check if the application exists
-	app, err := models.GetApplicationById(id)
+	app, err := models.GetApplicationById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Application not found"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
-		logs.Info("Put response: ", response)
+
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -446,7 +445,7 @@ func (c *ApplicationController) Put() {
 		Active:           app.Active,
 		ModifiedBy:       req.AddedBy,
 	}
-	if err := models.UpdateApplicationById(&v); err == nil {
+	if err := models.UpdateApplicationById(&v, c.Ctx.Request.Context()); err == nil {
 		statusCode = 200
 		statusMessage = "Application updated successfully"
 		result = responses.ApplicationResponseData{
@@ -463,16 +462,17 @@ func (c *ApplicationController) Put() {
 		}
 	} else {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	}
 
 	response := responses.ApplicationResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Put response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -495,11 +495,12 @@ func (c *ApplicationController) UpdateTheme() {
 	if err != nil {
 		statusMessage = "Invalid application id"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -508,11 +509,12 @@ func (c *ApplicationController) UpdateTheme() {
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &req); err != nil {
 		statusMessage = "Invalid request body"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -520,72 +522,77 @@ func (c *ApplicationController) UpdateTheme() {
 	if strings.TrimSpace(req.ThemeCode) == "" {
 		statusMessage = "theme_code is required"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	app, err := models.GetApplicationById(id)
+	app, err := models.GetApplicationById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Application not found"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	theme, err := models.GetThemeByCode(req.ThemeCode)
+	theme, err := models.GetThemeByCode(req.ThemeCode, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Theme not found"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	appTheme, err := models.GetApplication_themesByApplicationId(id)
+	appTheme, err := models.GetApplication_themesByApplicationId(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Application theme association not found"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
 	appTheme.Theme = theme
-	if err := models.UpdateApplication_themesById(appTheme); err != nil {
+	if err := models.UpdateApplication_themesById(appTheme, c.Ctx.Request.Context()); err != nil {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	updatedAppTheme, err := models.GetApplication_themesByApplicationId(id)
+	updatedAppTheme, err := models.GetApplication_themesByApplicationId(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 500
 		statusMessage = "Theme updated but failed to fetch updated application theme"
@@ -630,12 +637,13 @@ func (c *ApplicationController) UpdateTheme() {
 	}
 
 	response := responses.ApplicationResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("UpdateTheme response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -650,29 +658,28 @@ func (c *ApplicationController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 
-	logs.Info("Delete request received: id=", idStr)
-
 	statusCode := 400
 	statusMessage := "Bad Request"
 	var result responses.ApplicationResponseData
 
 	// Check if the application exists
-	_, err := models.GetApplicationById(id)
+	_, err := models.GetApplicationById(id, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 404
 		statusMessage = "Application not found"
 		response := responses.ApplicationResponse{
-			StatusCode:    statusCode,
+			StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 			StatusMessage: statusMessage,
 			Result:        &result,
 		}
-		logs.Info("Delete response: ", response)
+
 		c.Data["json"] = response
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	if err := models.DeleteApplication(id); err == nil {
+	if err := models.DeleteApplication(id, c.Ctx.Request.Context()); err == nil {
 		statusCode = 200
 		statusMessage = "Application deleted successfully"
 		result = responses.ApplicationResponseData{
@@ -680,16 +687,17 @@ func (c *ApplicationController) Delete() {
 		}
 	} else {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	}
 
 	response := responses.ApplicationResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        &result,
 	}
-	logs.Info("Delete response: ", response)
+
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -709,15 +717,16 @@ func (c *ApplicationController) AddApplicationShop() {
 
 	appIdInt64, _ := strconv.ParseInt(v.ApplicationId, 10, 64)
 
-	if application, err := models.GetApplicationById(appIdInt64); err == nil {
+	if application, err := models.GetApplicationById(appIdInt64, c.Ctx.Request.Context()); err == nil {
 
-		if appShop, err := models.GetApplicationShopsByAppAndShop(application.ApplicationCode, v.ShopId); err == nil {
+		if appShop, err := models.GetApplicationShopsByAppAndShop(application.ApplicationCode, v.ShopId, c.Ctx.Request.Context()); err == nil {
 			if appShop != nil {
-				logs.Info("Application shop already exists for application code: ", application.ApplicationCode, " and shop ID: ", v.ShopId)
+
 				statusCode = 400
 				statusMessage = "Application shop already exists"
-				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 				c.Data["json"] = resp
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -730,7 +739,8 @@ func (c *ApplicationController) AddApplicationShop() {
 				Shop:        shopResp.Result.ShopId,
 				Active:      1,
 			}
-			if _, err := models.AddApplicationShops(&asm); err == nil {
+			if id, err := models.AddApplicationShops(&asm, c.Ctx.Request.Context()); err == nil {
+                trace.Logger(c.Ctx.Request.Context()).Info("application shop created", "application_id", application.ApplicationId, "application_shop_id", id)
 				message := "Shop Added Successfully"
 				statusCode = 200
 				statusMessage = message
@@ -747,26 +757,28 @@ func (c *ApplicationController) AddApplicationShop() {
 					Active:           application.Active,
 					// Theme: application.Theme,
 				}
-				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &appData}
+				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &appData}
 				c.Data["json"] = resp
 			} else {
 				statusCode = 500
-				statusMessage = err.Error()
-				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+				statusMessage = "Internal server error"
+				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 				c.Data["json"] = resp
 			}
 		} else {
 			statusCode = shopResp.StatusCode
-			statusMessage = shopResp.StatusDesc
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+			statusMessage = "Unable to retrieve shop"
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 			c.Data["json"] = resp
 		}
 	} else {
 		statusCode = 404
 		statusMessage = "Application not found"
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 		c.Data["json"] = resp
 	}
+
+	observability.PrepareLegacy(&c.Controller)
 
 	c.ServeJSON()
 }
@@ -779,7 +791,7 @@ func (c *ApplicationController) AddApplicationShop() {
 // @Failure 403 body is empty
 // @router /remove-shop [delete]
 func (c *ApplicationController) RemoveApplicationShop() {
-	logs.Info("Request received to remove shop")
+
 	var v requests.ApplicationShopRequest
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 
@@ -787,12 +799,12 @@ func (c *ApplicationController) RemoveApplicationShop() {
 	statusMessage := "Bad Request"
 
 	appIdInt64, _ := strconv.ParseInt(v.ApplicationId, 10, 64)
-	if application, err := models.GetApplicationById(appIdInt64); err == nil {
+	if application, err := models.GetApplicationById(appIdInt64, c.Ctx.Request.Context()); err == nil {
 		shopResp := functions.GetShop(&c.Controller, v.ShopId)
 
 		if shopResp.StatusCode == 200 {
-			if as, err := models.GetApplicationShopsByAppAndShop(application.ApplicationCode, shopResp.Result.ShopId); err == nil {
-				if err := models.DeleteApplicationShops(as.Id); err == nil {
+			if as, err := models.GetApplicationShopsByAppAndShop(application.ApplicationCode, shopResp.Result.ShopId, c.Ctx.Request.Context()); err == nil {
+				if err := models.DeleteApplicationShops(as.Id, c.Ctx.Request.Context()); err == nil {
 					message := "Shop Removed Successfully"
 					statusCode = 200
 					statusMessage = message
@@ -809,32 +821,34 @@ func (c *ApplicationController) RemoveApplicationShop() {
 						Active:           application.Active,
 						// Theme: application.Theme,
 					}
-					var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &appData}
+					var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &appData}
 					c.Data["json"] = resp
 				} else {
 					statusCode = 500
-					statusMessage = err.Error()
-					var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+					statusMessage = "Internal server error"
+					var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 					c.Data["json"] = resp
 				}
 			} else {
 				statusCode = 500
-				statusMessage = err.Error()
-				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+				statusMessage = "Internal server error"
+				var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 				c.Data["json"] = resp
 			}
 		} else {
 			statusCode = shopResp.StatusCode
-			statusMessage = shopResp.StatusDesc
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+			statusMessage = "Unable to retrieve shop"
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 			c.Data["json"] = resp
 		}
 	} else {
 		statusCode = 404
 		statusMessage = "Application not found"
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 		c.Data["json"] = resp
 	}
+
+	observability.PrepareLegacy(&c.Controller)
 
 	c.ServeJSON()
 }
@@ -852,8 +866,6 @@ func (c *ApplicationController) GetApplicationShops() {
 	var query = make(map[string]string)
 	var limit int64 = 10
 	var offset int64
-
-	logs.Info("GetAll request received")
 
 	statusCode := 400
 	statusMessage := "Bad Request"
@@ -881,7 +893,7 @@ func (c *ApplicationController) GetApplicationShops() {
 	}
 	// query: k:v,k:v
 	query_ := c.GetString("query")
-	logs.Info("Query received is ", query_)
+
 	if query_ != "" {
 		query_ = strings.TrimSpace(query_) + ",Active:1"
 	} else {
@@ -891,7 +903,9 @@ func (c *ApplicationController) GetApplicationShops() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
+				observability.BusinessError(c.Ctx.Request.Context(), "invalid_query")
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				observability.PrepareLegacy(&c.Controller)
 				c.ServeJSON()
 				return
 			}
@@ -900,10 +914,10 @@ func (c *ApplicationController) GetApplicationShops() {
 		}
 	}
 
-	l, err := models.GetAllApplicationShops(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllApplicationShops(query, fields, sortby, order, offset, limit, c.Ctx.Request.Context())
 	if err != nil {
 		statusCode = 500
-		statusMessage = "Internal server error: " + err.Error()
+		statusMessage = "Internal server error"
 	} else {
 		for _, shop := range l {
 			m := shop.(models.ApplicationShops)
@@ -934,11 +948,12 @@ func (c *ApplicationController) GetApplicationShops() {
 	}
 
 	resp := responses.ApplicationShopsResponse{
-		StatusCode:    statusCode,
+		StatusCode:    observability.LegacyCode(c.Ctx.Request.Context(), statusCode),
 		StatusMessage: statusMessage,
 		Result:        result,
 	}
 	c.Data["json"] = resp
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -953,18 +968,17 @@ func (c *ApplicationController) GetApplicationShops() {
 func (c *ApplicationController) UploadImage() {
 	// var v models.Item_images
 
-	logs.Info("Data received is ", c.Ctx.Input.Query("ItemID"))
-
 	file, header, err := c.GetFile("Image")
 	system := strings.ToLower(c.Ctx.Input.Query("System"))
 
-	logs.Info("Data received is ", file)
-	logs.Info("System received is ", system)
 
 	if err != nil {
 		// c.Ctx.Output.SetStatus(http.StatusBadRequest)
+		observability.BusinessError(c.Ctx.Request.Context(), "image_upload_error")
 		c.Data["json"] = map[string]string{"error": "Failed to get image file."}
-		logs.Error("Failed to get the file ", err)
+
+		observability.PrepareLegacy(&c.Controller)
+
 		c.ServeJSON()
 		return
 	}
@@ -972,32 +986,33 @@ func (c *ApplicationController) UploadImage() {
 
 	// Save the uploaded file
 	fileName := header.Filename
-	logs.Info("File Name Extracted is ", fileName)
+
 	filePath := "/uploads/application/" + system + "/" + fileName // Define your file path
 	viewHost, _ := beego.AppConfig.String("imagesBaseUrl")
 	viewFilePath := viewHost + filePath
-	logs.Info("File Path Extracted is ", filePath)
+
 	host, _ := beego.AppConfig.String("imagesUploadBaseUrl")
 	filePath = host + filePath
-	logs.Info("Full file path is ", filePath)
 
 	err = c.SaveToFile("Image", filePath)
 
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
-		logs.Error("Error saving file", err)
+
 		// c.Data["json"] = map[string]string{"error": "Failed to save the image file."}
 		errorMessage := "Error: Failed to save the image file"
 
-		resp := responses.SystemImageResponseDTO{StatusCode: http.StatusInternalServerError, Result: errorMessage, StatusDesc: "Internal Server Error"}
+		resp := responses.SystemImageResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), http.StatusInternalServerError), Result: errorMessage, StatusDesc: "Internal Server Error"}
 
 		c.Data["json"] = resp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
-	response := responses.SystemImageResponseDTO{StatusCode: 200, Result: viewFilePath, StatusDesc: "Image uploaded successfully"}
+	response := responses.SystemImageResponseDTO{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 200), Result: viewFilePath, StatusDesc: "Image uploaded successfully"}
 	c.Data["json"] = response
+	observability.PrepareLegacy(&c.Controller)
 	c.ServeJSON()
 }
 
@@ -1016,27 +1031,29 @@ func (c *ApplicationController) UpdateApplicationShopBanner() {
 	statusMessage := "Bad Request"
 
 	if v.UpdatedBy == "" {
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: 400, StatusMessage: "UpdatedBy is required", Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400), StatusMessage: "UpdatedBy is required", Result: nil}
 		c.Data["json"] = resp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
 	if v.ApplicationShopId == "" {
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: "ApplicationShopId is required", Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: "ApplicationShopId is required", Result: nil}
 		c.Data["json"] = resp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
 	appidint, _ := strconv.ParseInt(v.ApplicationShopId, 10, 64)
-	if appShop, err := models.GetApplicationShopsById(appidint); err == nil {
+	if appShop, err := models.GetApplicationShopsById(appidint, c.Ctx.Request.Context()); err == nil {
 		appShop.BannerImages = v.BannerImages
 		appShop.BorderRadius = v.BorderRadius
 		appShop.ModifiedBy = v.UpdatedBy
 		appShop.BaseUrl = v.BaseUrl
 
-		if err := models.UpdateApplicationShopsById(appShop); err == nil {
+		if err := models.UpdateApplicationShopsById(appShop, c.Ctx.Request.Context()); err == nil {
 			statusCode = 200
 			statusMessage = "Banner updated successfully"
 			appData := responses.ApplicationResponseData{
@@ -1051,20 +1068,22 @@ func (c *ApplicationController) UpdateApplicationShopBanner() {
 				DateModified:     appShop.Application.DateModified,
 				Active:           appShop.Application.Active,
 			}
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &appData}
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &appData}
 			c.Data["json"] = resp
 		} else {
 			statusCode = 500
-			statusMessage = err.Error()
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+			statusMessage = "Internal server error"
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 			c.Data["json"] = resp
 		}
 	} else {
 		statusCode = 404
 		statusMessage = "Application shop not found"
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 		c.Data["json"] = resp
 	}
+
+	observability.PrepareLegacy(&c.Controller)
 
 	c.ServeJSON()
 }
@@ -1081,8 +1100,9 @@ func (c *ApplicationController) ToggleApplicationShopBanner() {
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 
 	if v.UpdatedBy == "" {
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: 400, StatusMessage: "UpdatedBy is required", Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), 400), StatusMessage: "UpdatedBy is required", Result: nil}
 		c.Data["json"] = resp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
@@ -1091,18 +1111,19 @@ func (c *ApplicationController) ToggleApplicationShopBanner() {
 	statusMessage := "Bad Request"
 
 	if v.ApplicationShopId == "" {
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: "ApplicationShopId is required", Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: "ApplicationShopId is required", Result: nil}
 		c.Data["json"] = resp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
 	appidint, _ := strconv.ParseInt(v.ApplicationShopId, 10, 64)
-	if appShop, err := models.GetApplicationShopsById(appidint); err == nil {
+	if appShop, err := models.GetApplicationShopsById(appidint, c.Ctx.Request.Context()); err == nil {
 		appShop.ShowBanner = v.ShowBanner
 		appShop.ModifiedBy = v.UpdatedBy
 
-		if err := models.UpdateApplicationShopsById(appShop); err == nil {
+		if err := models.UpdateApplicationShopsById(appShop, c.Ctx.Request.Context()); err == nil {
 			statusCode = 200
 			statusMessage = "Banner toggled successfully"
 			appData := responses.ApplicationResponseData{
@@ -1117,20 +1138,22 @@ func (c *ApplicationController) ToggleApplicationShopBanner() {
 				DateModified:     appShop.Application.DateModified,
 				Active:           appShop.Application.Active,
 			}
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &appData}
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &appData}
 			c.Data["json"] = resp
 		} else {
 			statusCode = 500
-			statusMessage = err.Error()
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+			statusMessage = "Internal server error"
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 			c.Data["json"] = resp
 		}
 	} else {
 		statusCode = 404
 		statusMessage = "Application shop not found"
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 		c.Data["json"] = resp
 	}
+
+	observability.PrepareLegacy(&c.Controller)
 
 	c.ServeJSON()
 }
@@ -1150,19 +1173,20 @@ func (c *ApplicationController) UpdateApplicationTheme() {
 	statusMessage := "Bad Request"
 
 	if v.ApplicationId == "" {
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: "ApplicationId is required", Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: "ApplicationId is required", Result: nil}
 		c.Data["json"] = resp
+		observability.PrepareLegacy(&c.Controller)
 		c.ServeJSON()
 		return
 	}
 
 	appidint, _ := strconv.ParseInt(v.ApplicationId, 10, 64)
-	if app, err := models.GetApplicationById(appidint); err == nil {
+	if app, err := models.GetApplicationById(appidint, c.Ctx.Request.Context()); err == nil {
 		app.ThemeColors = v.ThemeColors
 		app.DefaultFontsize = v.DefaultFontsize
 		app.ModifiedBy = v.UpdatedBy
 
-		if err := models.UpdateApplicationById(app); err == nil {
+		if err := models.UpdateApplicationById(app, c.Ctx.Request.Context()); err == nil {
 			statusCode = 200
 			statusMessage = "Application theme updated successfully"
 			appData := responses.ApplicationResponseData{
@@ -1177,20 +1201,22 @@ func (c *ApplicationController) UpdateApplicationTheme() {
 				DateModified:     app.DateModified,
 				Active:           app.Active,
 			}
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: &appData}
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: &appData}
 			c.Data["json"] = resp
 		} else {
 			statusCode = 500
-			statusMessage = err.Error()
-			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+			statusMessage = "Internal server error"
+			var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 			c.Data["json"] = resp
 		}
 	} else {
 		statusCode = 404
 		statusMessage = "Application not found"
-		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: statusCode, StatusMessage: statusMessage, Result: nil}
+		var resp responses.ApplicationResponse = responses.ApplicationResponse{StatusCode: observability.LegacyCode(c.Ctx.Request.Context(), statusCode), StatusMessage: statusMessage, Result: nil}
 		c.Data["json"] = resp
 	}
+
+	observability.PrepareLegacy(&c.Controller)
 
 	c.ServeJSON()
 }

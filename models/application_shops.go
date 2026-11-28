@@ -1,8 +1,8 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -31,27 +31,30 @@ func init() {
 
 // AddApplicationShops insert a new ApplicationShops into database and returns
 // last inserted Id on success.
-func AddApplicationShops(m *ApplicationShops) (id int64, err error) {
+func AddApplicationShops(m *ApplicationShops, contexts ...context.Context) (id int64, err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
 	return
 }
 
 // GetApplicationShopsById retrieves ApplicationShops by Id. Returns error if
 // Id doesn't exist
-func GetApplicationShopsById(id int64) (v *ApplicationShops, err error) {
+func GetApplicationShopsById(id int64, contexts ...context.Context) (v *ApplicationShops, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &ApplicationShops{Id: id}
-	if err = o.QueryTable(new(ApplicationShops)).Filter("Id", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(ApplicationShops)).Filter("Id", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
 }
 
-func GetApplicationShopsByAppAndShop(appcode string, shopid string) (v *ApplicationShops, err error) {
+func GetApplicationShopsByAppAndShop(appcode string, shopid string, contexts ...context.Context) (v *ApplicationShops, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	v = &ApplicationShops{}
-	if err = o.QueryTable(new(ApplicationShops)).Filter("Application__ApplicationCode", appcode).Filter("Shop", shopid).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(ApplicationShops)).Filter("Application__ApplicationCode", appcode).Filter("Shop", shopid).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -60,7 +63,8 @@ func GetApplicationShopsByAppAndShop(appcode string, shopid string) (v *Applicat
 // GetAllApplicationShops retrieves all ApplicationShops matches certain condition. Returns empty list if
 // no records exist
 func GetAllApplicationShops(query map[string]string, fields []string, sortby []string, order []string,
-	offset int64, limit int64) (ml []interface{}, err error) {
+	offset int64, limit int64, contexts ...context.Context) (ml []interface{}, err error) {
+	ctx := modelContext(contexts)
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(ApplicationShops))
 	// query k=v
@@ -110,7 +114,7 @@ func GetAllApplicationShops(query map[string]string, fields []string, sortby []s
 
 	var l []ApplicationShops
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -133,30 +137,26 @@ func GetAllApplicationShops(query map[string]string, fields []string, sortby []s
 
 // UpdateApplicationShops updates ApplicationShops by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateApplicationShopsById(m *ApplicationShops) (err error) {
+func UpdateApplicationShopsById(m *ApplicationShops, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := ApplicationShops{Id: m.Id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.UpdateWithCtx(ctx, m)
 	}
 	return
 }
 
 // DeleteApplicationShops deletes ApplicationShops by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteApplicationShops(id int64) (err error) {
+func DeleteApplicationShops(id int64, contexts ...context.Context) (err error) {
+	ctx := context.WithoutCancel(modelContext(contexts))
 	o := orm.NewOrm()
 	v := ApplicationShops{Id: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&ApplicationShops{Id: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.DeleteWithCtx(ctx, &ApplicationShops{Id: id})
 	}
 	return
 }
