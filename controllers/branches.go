@@ -5,13 +5,14 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
 	"system_service/controllers/functions"
+	"system_service/internal/observability"
 	"system_service/models"
 	"system_service/structs/requests"
 	"system_service/structs/responses"
-	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -40,7 +41,7 @@ func (c *BranchesController) Post() {
 	var v requests.BranchRequestDTO
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 
-	logs.Info("User ID searched is ", v.AddedBy)
+	observability.Logger(c.Ctx.Request.Context()).Debug("verifying branch users")
 
 	branchManagerID, _ := strconv.ParseInt(v.BranchManager, 10, 64)
 	branchUserCheck := functions.GetUserDetails(&c.Controller, branchManagerID)
@@ -49,7 +50,7 @@ func (c *BranchesController) Post() {
 	if branchUserCheck.StatusCode == 200 {
 		branchManager = *branchUserCheck.User
 	} else {
-		logs.Error("Branch manager ID not found")
+		observability.Logger(c.Ctx.Request.Context()).Error("Branch manager ID not found")
 	}
 	userid, _ := strconv.ParseInt(v.AddedBy, 10, 64)
 
@@ -58,16 +59,16 @@ func (c *BranchesController) Post() {
 	message := "Error adding branch. User not found"
 
 	if userCheck.StatusCode == 200 {
-		if country, err := models.GetCountriesByCode(v.CountryCode); err == nil {
+		if country, err := models.GetCountriesByCode(c.Ctx.Request.Context(), v.CountryCode); err == nil {
 			var branch models.Branches = models.Branches{Branch: v.Branch, Country: country, Location: v.Location, PhoneNumber: v.PhoneNumber, Active: 1, DateCreated: time.Now(), DateModified: time.Now(), CreatedBy: int(userid), ModifiedBy: int(userid), BranchManager: &branchManager}
-			if _, err := models.AddBranches(&branch); err == nil {
+			if _, err := models.AddBranches(c.Ctx.Request.Context(), &branch); err == nil {
 				errorCode = 200
 				message = "Branch added successfully"
 				resp := responses.BranchResponseDTO{StatusCode: errorCode, Branch: &branch, StatusDesc: message}
 				c.Ctx.Output.SetStatus(200)
 				c.Data["json"] = resp
 			} else {
-				logs.Info("Error adding branch ", err.Error())
+				observability.Logger(c.Ctx.Request.Context()).Info("Error adding branch ")
 				if strings.Contains(strings.ToUpper(err.Error()), "DUPLICATE") || strings.Contains(strings.ToUpper(err.Error()), "UNIQUE") {
 					errorCode = 301
 					message = "Branch already exists with the same name in the specified country"
@@ -79,14 +80,14 @@ func (c *BranchesController) Post() {
 				c.Data["json"] = resp
 			}
 		} else {
-			logs.Info("Error adding branch ", err.Error())
+			observability.Logger(c.Ctx.Request.Context()).Info("Error adding branch ")
 			errorCode = 608
 			message = "Error getting specified country. Please try again later"
 			resp := responses.BranchResponseDTO{StatusCode: errorCode, Branch: nil, StatusDesc: message}
 			c.Data["json"] = resp
 		}
 	} else {
-		logs.Info("Error::: User not found ")
+		observability.Logger(c.Ctx.Request.Context()).Info("Error::: User not found ")
 		errorCode = 608
 		message = "Error adding branch. User not found"
 		resp := responses.BranchResponseDTO{StatusCode: errorCode, Branch: nil, StatusDesc: message}
@@ -106,10 +107,10 @@ func (c *BranchesController) Post() {
 func (c *BranchesController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	logs.Info("Getting branch details:: ", id)
-	v, err := models.GetBranchesById(id)
+	observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Info("Getting branch details:: ")
+	v, err := models.GetBranchesById(c.Ctx.Request.Context(), id)
 	if err != nil {
-		logs.Error("Error getting branch ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("Error getting branch ")
 		resp := responses.BranchResponseDTO{StatusCode: 402, Branch: nil, StatusDesc: "Error getting branch"}
 		c.Data["json"] = resp
 	} else {
@@ -173,9 +174,9 @@ func (c *BranchesController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllBranches(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllBranches(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Info("Error fetching branches ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).Info("Error fetching branches ")
 		resp := responses.BranchesResponseDTO{StatusCode: 608, Branches: nil, StatusDesc: "Error fetching branches"}
 		c.Data["json"] = resp
 	} else {
@@ -200,8 +201,8 @@ func (c *BranchesController) Put() {
 	var r requests.BranchRequestDTO
 	json.Unmarshal(c.Ctx.Input.RequestBody, &r)
 
-	if branch, err := models.GetBranchesById(id); err == nil {
-		if country, err := models.GetCountriesByCode(r.CountryCode); err == nil {
+	if branch, err := models.GetBranchesById(c.Ctx.Request.Context(), id); err == nil {
+		if country, err := models.GetCountriesByCode(c.Ctx.Request.Context(), r.CountryCode); err == nil {
 			userid, _ := strconv.ParseInt(r.AddedBy, 10, 64)
 
 			userCheck := functions.GetUserDetails(&c.Controller, userid)
@@ -215,22 +216,22 @@ func (c *BranchesController) Put() {
 				v.Active = branch.Active
 				v.CreatedBy = branch.CreatedBy
 				v.Location = r.Location
-				if err := models.UpdateBranchesById(&v); err == nil {
+				if err := models.UpdateBranchesById(c.Ctx.Request.Context(), &v); err == nil {
 					resp := responses.BranchResponseDTO{StatusCode: 200, Branch: &v, StatusDesc: "Branch updated successfully"}
 					c.Ctx.Output.SetStatus(200)
 					c.Data["json"] = resp
 				} else {
-					logs.Error("Branch update failed", err.Error())
+					observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("Branch update failed")
 					resp := responses.BranchResponseDTO{StatusCode: 608, Branch: nil, StatusDesc: "Branch update failed"}
 					c.Data["json"] = resp
 				}
 			} else {
-				logs.Error("User not found", userCheck.StatusDesc)
+				observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("User not found")
 				resp := responses.BranchResponseDTO{StatusCode: 608, Branch: nil, StatusDesc: "Branch update failed. User not found"}
 				c.Data["json"] = resp
 			}
 		} else {
-			logs.Info("Error adding branch ", err.Error())
+			observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Info("Error adding branch ")
 			resp := responses.BranchResponseDTO{StatusCode: 608, Branch: nil, StatusDesc: "Error getting specified country"}
 			c.Data["json"] = resp
 		}
@@ -259,27 +260,27 @@ func (c *BranchesController) UpdateBranchManager() {
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 	userId, _ := strconv.ParseInt(v.BranchManager, 0, 64)
 
-	if user, err := models.GetUsersById(userId); err == nil {
+	if user, err := models.GetUsersById(c.Ctx.Request.Context(), userId); err == nil {
 
-		if branch, err := models.GetBranchesById(id); err == nil {
+		if branch, err := models.GetBranchesById(c.Ctx.Request.Context(), id); err == nil {
 			branch.BranchManager = user
-			if err := models.UpdateBranchesById(branch); err == nil {
+			if err := models.UpdateBranchesById(c.Ctx.Request.Context(), branch); err == nil {
 				resp := responses.BranchResponseDTO{StatusCode: 200, Branch: branch, StatusDesc: "Branch updated successfully"}
 				c.Ctx.Output.SetStatus(200)
 				c.Data["json"] = resp
 			} else {
-				logs.Error("Branch update failed", err.Error())
+				observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("Branch update failed")
 				resp := responses.BranchResponseDTO{StatusCode: 608, Branch: nil, StatusDesc: "Branch update failed"}
 				c.Data["json"] = resp
 			}
 		} else {
-			logs.Error("Branch update failed", err.Error())
+			observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("Branch update failed")
 			resp := responses.BranchResponseDTO{StatusCode: 608, Branch: nil, StatusDesc: "Branch update failed. Branch not found"}
 			c.Data["json"] = resp
 		}
 
 	} else {
-		logs.Error("Branch update failed", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("Branch update failed")
 		resp := responses.BranchResponseDTO{StatusCode: 608, Branch: nil, StatusDesc: "Branch update failed. User not found"}
 		c.Data["json"] = resp
 	}
@@ -298,15 +299,15 @@ func (c *BranchesController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	message := "Deleted"
-	if branch, err := models.GetBranchesById(id); err == nil {
+	if branch, err := models.GetBranchesById(c.Ctx.Request.Context(), id); err == nil {
 		if branch.BranchManager != nil {
 			branch.BranchManager = nil
-			err := models.UpdateBranchesById(branch)
+			err := models.UpdateBranchesById(c.Ctx.Request.Context(), branch)
 			if err != nil {
-				logs.Error("Failed to update branch manager ", err.Error())
+				observability.Logger(c.Ctx.Request.Context()).With("branch_id", id).Error("Failed to update branch manager ")
 			}
 		}
-		if err := models.DeleteBranches(id); err == nil {
+		if err := models.DeleteBranches(c.Ctx.Request.Context(), id); err == nil {
 			resp := responses.StringResponseDTO{StatusCode: 200, Value: &message, StatusDesc: "Branch deleted successfully"}
 			c.Ctx.Output.SetStatus(200)
 			c.Data["json"] = resp

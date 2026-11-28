@@ -1,11 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -30,18 +32,25 @@ func init() {
 
 // AddBranches insert a new Branches into database and returns
 // last inserted Id on success.
-func AddBranches(m *Branches) (id int64, err error) {
+func AddBranches(ctx context.Context, m *Branches) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "branches", "branch_id", id)
+	}
 	return
 }
 
 // GetBranchesById retrieves Branches by Id. Returns error if
 // Id doesn't exist
-func GetBranchesById(id int64) (v *Branches, err error) {
+func GetBranchesById(ctx context.Context, id int64) (v *Branches, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Branches{BranchId: id}
-	if err = o.QueryTable(new(Branches)).Filter("BranchId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Branches)).Filter("BranchId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -49,10 +58,12 @@ func GetBranchesById(id int64) (v *Branches, err error) {
 
 // GetBranchesById retrieves Branches by Id. Returns error if
 // Id doesn't exist
-func GetBranchesByName(name string) (v *Branches, err error) {
+func GetBranchesByName(ctx context.Context, name string) (v *Branches, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Branches{Branch: name}
-	if err = o.QueryTable(new(Branches)).Filter("Branch", name).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Branches)).Filter("Branch", name).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -60,8 +71,10 @@ func GetBranchesByName(name string) (v *Branches, err error) {
 
 // GetAllBranches retrieves all Branches matches certain condition. Returns empty list if
 // no records exist
-func GetAllBranches(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllBranches(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Branches))
 	// query k=v
@@ -111,7 +124,7 @@ func GetAllBranches(query map[string]string, fields []string, sortby []string, o
 
 	var l []Branches
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.All(&l, fields...); err == nil {
+	if _, err = qs.AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -134,14 +147,18 @@ func GetAllBranches(query map[string]string, fields []string, sortby []string, o
 
 // UpdateBranches updates Branches by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateBranchesById(m *Branches) (err error) {
+func UpdateBranchesById(ctx context.Context, m *Branches) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Branches{BranchId: m.BranchId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "branches", "branch_id", v.BranchId, "rows", num)
 		}
 	}
 	return
@@ -149,14 +166,18 @@ func UpdateBranchesById(m *Branches) (err error) {
 
 // DeleteBranches deletes Branches by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteBranches(id int64) (err error) {
+func DeleteBranches(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Branches{BranchId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Branches{BranchId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Branches{BranchId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "branches", "branch_id", v.BranchId, "rows", num)
 		}
 	}
 	return

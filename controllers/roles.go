@@ -5,12 +5,13 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
+	"system_service/internal/observability"
 	"system_service/models"
 	"system_service/structs/requests"
 	"system_service/structs/responses"
-	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -40,7 +41,7 @@ func (c *RolesController) Post() {
 	var v requests.RolesRequest
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 	var role models.Roles = models.Roles{Role: v.Role, Description: v.Description, DateCreated: time.Now(), DateModified: time.Now(), Active: 1, CreatedBy: 1, ModifiedBy: 1}
-	if _, err := models.AddRoles(&role); err == nil {
+	if _, err := models.AddRoles(c.Ctx.Request.Context(), &role); err == nil {
 		c.Ctx.Output.SetStatus(200)
 		var resp = responses.RoleResponseDTO{StatusCode: 200, Role: &role, StatusDesc: "Role added"}
 		c.Data["json"] = resp
@@ -60,15 +61,15 @@ func (c *RolesController) Post() {
 // @router /:id [get]
 func (c *RolesController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
-	logs.Info("Role received is ", idStr)
+	observability.Logger(c.Ctx.Request.Context()).Info("Role received is ")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetRolesById(id)
+	v, err := models.GetRolesById(c.Ctx.Request.Context(), id)
 	if err != nil {
-		logs.Error("Unable to fetch role ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).Error("Unable to fetch role ")
 		var resp = responses.RoleResponseDTO{StatusCode: 604, Role: nil, StatusDesc: "Error getting user ::: " + err.Error()}
 		c.Data["json"] = resp
 	} else {
-		logs.Info("Role fetched")
+		observability.Logger(c.Ctx.Request.Context()).Info("Role fetched")
 		var resp = responses.RoleResponseDTO{StatusCode: 200, Role: v, StatusDesc: "Role fetched"}
 		c.Data["json"] = resp
 	}
@@ -84,7 +85,7 @@ func (c *RolesController) GetOne() {
 // @router /role/:role [get]
 func (c *RolesController) GetOneByName() {
 	role := c.Ctx.Input.Param(":role")
-	v, err := models.GetRolesByName(role)
+	v, err := models.GetRolesByName(c.Ctx.Request.Context(), role)
 	if err != nil {
 		var resp = responses.RoleResponseDTO{StatusCode: 604, Role: nil, StatusDesc: "Error getting user ::: " + err.Error()}
 		c.Data["json"] = resp
@@ -149,7 +150,7 @@ func (c *RolesController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllRoles(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllRoles(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
 		var resp = responses.RolesAllResponseDTO{StatusCode: 604, Roles: nil, StatusDesc: "Error getting roles ::: " + err.Error()}
 		c.Data["json"] = resp
@@ -173,7 +174,7 @@ func (c *RolesController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Roles{RoleId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateRolesById(&v); err == nil {
+	if err := models.UpdateRolesById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -191,7 +192,7 @@ func (c *RolesController) Put() {
 func (c *RolesController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteRoles(id); err == nil {
+	if err := models.DeleteRoles(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()

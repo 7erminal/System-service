@@ -4,17 +4,18 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
+
 	"system_service/api"
+	"system_service/internal/observability"
 	"system_service/structs/responses"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
 func GetUserDetails(c *beego.Controller, userid int64) (resp responses.UserResponseDTO) {
 	host, _ := beego.AppConfig.String("customerBaseUrl")
 
-	logs.Info("Getting user details ", userid)
+	observability.Logger(c.Ctx.Request.Context()).Debug("verifying user")
 
 	request := api.NewRequest(
 		host,
@@ -26,9 +27,9 @@ func GetUserDetails(c *beego.Controller, userid int64) (resp responses.UserRespo
 		Request: request,
 		Type_:   "params",
 	}
-	res, err := client.SendRequest()
+	res, err := client.SendRequest(c.Ctx.Request.Context())
 	if err != nil {
-		logs.Error("client.Error: %v", err)
+		observability.Logger(c.Ctx.Request.Context()).Error("user verification failed")
 		c.Data["json"] = err.Error()
 	}
 	defer res.Body.Close()
@@ -37,13 +38,10 @@ func GetUserDetails(c *beego.Controller, userid int64) (resp responses.UserRespo
 		c.Data["json"] = err.Error()
 	}
 
-	logs.Info("Raw response received is ", res)
 	// data := map[string]interface{}{}
 	var data responses.UserResponseDTO
 	json.Unmarshal(read, &data)
 	c.Data["json"] = data
-
-	logs.Info("Resp is ", data)
 
 	return data
 }

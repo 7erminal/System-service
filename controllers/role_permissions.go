@@ -5,12 +5,13 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
+	"system_service/internal/observability"
 	"system_service/models"
 	"system_service/structs/requests"
 	"system_service/structs/responses"
-	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -39,11 +40,11 @@ func (c *Role_permissionsController) Post() {
 	var v requests.RolePermissionRequest
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
 
-	if role, err := models.GetRolesById(v.Role); err == nil {
-		if permission, err := models.GetPermissionsByCode(v.PermissionCode); err == nil {
-			if action, err := models.GetActionsByName(v.Action); err == nil {
+	if role, err := models.GetRolesById(c.Ctx.Request.Context(), v.Role); err == nil {
+		if permission, err := models.GetPermissionsByCode(c.Ctx.Request.Context(), v.PermissionCode); err == nil {
+			if action, err := models.GetActionsByName(c.Ctx.Request.Context(), v.Action); err == nil {
 				var rolePermission models.Role_permissions = models.Role_permissions{Role: role, Permission: permission, Action: action, DateCreated: time.Now(), DateModified: time.Now(), Active: 1, CreatedBy: 1, ModifiedBy: 1}
-				if _, err := models.AddRole_permissions(&rolePermission); err == nil {
+				if _, err := models.AddRole_permissions(c.Ctx.Request.Context(), &rolePermission); err == nil {
 					c.Ctx.Output.SetStatus(200)
 					var resp = responses.RolePermissionResponseDTO{StatusCode: 200, RolePermission: &rolePermission, StatusDesc: "Role Permission added"}
 					c.Data["json"] = resp
@@ -52,17 +53,17 @@ func (c *Role_permissionsController) Post() {
 					c.Data["json"] = resp
 				}
 			} else {
-				logs.Error("Unbable to fetch action using name ", v.Action)
+				observability.Logger(c.Ctx.Request.Context()).Error("Unbable to fetch action using name ")
 				var resp = responses.RolePermissionResponseDTO{StatusCode: 604, RolePermission: nil, StatusDesc: "Error adding role permission ::: " + err.Error()}
 				c.Data["json"] = resp
 			}
 		} else {
-			logs.Error("Unbable to fetch permission using code ", v.PermissionCode)
+			observability.Logger(c.Ctx.Request.Context()).Error("Unbable to fetch permission using code ")
 			var resp = responses.RolePermissionResponseDTO{StatusCode: 604, RolePermission: nil, StatusDesc: "Error adding role permission ::: " + err.Error()}
 			c.Data["json"] = resp
 		}
 	} else {
-		logs.Error("Unbable to fetch role using id ", v.Role)
+		observability.Logger(c.Ctx.Request.Context()).Error("Unbable to fetch role using id ")
 		var resp = responses.RolePermissionResponseDTO{StatusCode: 604, RolePermission: nil, StatusDesc: "Error adding role permission ::: " + err.Error()}
 		c.Data["json"] = resp
 	}
@@ -80,7 +81,7 @@ func (c *Role_permissionsController) Post() {
 func (c *Role_permissionsController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetRole_permissionsById(id)
+	v, err := models.GetRole_permissionsById(c.Ctx.Request.Context(), id)
 	if err != nil {
 		var resp = responses.RolePermissionResponseDTO{StatusCode: 604, RolePermission: nil, StatusDesc: "Error adding permission ::: " + err.Error()}
 		c.Data["json"] = resp
@@ -145,7 +146,7 @@ func (c *Role_permissionsController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllRole_permissions(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllRole_permissions(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
 		var resp = responses.RolePermissionsAllResponseDTO{StatusCode: 604, RolePermissions: nil, StatusDesc: "Error getting permission ::: " + err.Error()}
 		c.Data["json"] = resp
@@ -169,7 +170,7 @@ func (c *Role_permissionsController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Role_permissions{RolePermissionId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateRole_permissionsById(&v); err == nil {
+	if err := models.UpdateRole_permissionsById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -187,7 +188,7 @@ func (c *Role_permissionsController) Put() {
 func (c *Role_permissionsController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteRole_permissions(id); err == nil {
+	if err := models.DeleteRole_permissions(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()

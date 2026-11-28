@@ -5,13 +5,14 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
 	"system_service/controllers/functions"
+	"system_service/internal/observability"
 	"system_service/models"
 	"system_service/structs/requests"
 	"system_service/structs/responses"
-	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -44,17 +45,17 @@ func (c *CurrenciesController) Post() {
 
 	if userCheck.StatusCode == 200 {
 		var currency models.Currencies = models.Currencies{Symbol: v.Symbol, Currency: v.Currency, DateCreated: time.Now(), DateModified: time.Now(), CreatedBy: int(v.AddedBy), ModifiedBy: int(v.AddedBy)}
-		if _, err := models.AddCurrencies(&currency); err == nil {
+		if _, err := models.AddCurrencies(c.Ctx.Request.Context(), &currency); err == nil {
 			resp := responses.CurrencyResponseDTO{StatusCode: 200, Currency: &currency, StatusDesc: "Currency added successfully"}
 			c.Ctx.Output.SetStatus(200)
 			c.Data["json"] = resp
 		} else {
-			logs.Error("Error adding currency ", err.Error())
+			observability.Logger(c.Ctx.Request.Context()).Error("Error adding currency ")
 			resp := responses.CurrencyResponseDTO{StatusCode: 608, Currency: nil, StatusDesc: "Error adding currency"}
 			c.Data["json"] = resp
 		}
 	} else {
-		logs.Info("Error::: User not found ")
+		observability.Logger(c.Ctx.Request.Context()).Info("Error::: User not found ")
 		resp := responses.CurrencyResponseDTO{StatusCode: 500, Currency: nil, StatusDesc: "Error adding currency"}
 		c.Data["json"] = resp
 	}
@@ -71,7 +72,7 @@ func (c *CurrenciesController) Post() {
 func (c *CurrenciesController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetCurrenciesById(id)
+	v, err := models.GetCurrenciesById(c.Ctx.Request.Context(), id)
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
@@ -134,9 +135,9 @@ func (c *CurrenciesController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllCurrencies(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllCurrencies(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Error("Error fetching currencies ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).Error("Error fetching currencies ")
 		resp := responses.CurrenciesResponseDTO{StatusCode: 605, Currencies: nil, StatusDesc: "Error fetching currencies"}
 		c.Data["json"] = resp
 	} else {
@@ -159,7 +160,7 @@ func (c *CurrenciesController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Currencies{CurrencyId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateCurrenciesById(&v); err == nil {
+	if err := models.UpdateCurrenciesById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -177,7 +178,7 @@ func (c *CurrenciesController) Put() {
 func (c *CurrenciesController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteCurrencies(id); err == nil {
+	if err := models.DeleteCurrencies(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()

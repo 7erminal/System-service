@@ -1,11 +1,13 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"system_service/internal/observability"
 
 	"github.com/beego/beego/v2/client/orm"
 )
@@ -27,18 +29,25 @@ func init() {
 
 // AddRoles insert a new Roles into database and returns
 // last inserted Id on success.
-func AddRoles(m *Roles) (id int64, err error) {
+func AddRoles(ctx context.Context, m *Roles) (id int64, err error) {
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("database row created", "entity", "roles", "role_id", id)
+	}
 	return
 }
 
 // GetRolesById retrieves Roles by Id. Returns error if
 // Id doesn't exist
-func GetRolesById(id int64) (v *Roles, err error) {
+func GetRolesById(ctx context.Context, id int64) (v *Roles, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Roles{RoleId: id}
-	if err = o.QueryTable(new(Roles)).Filter("RoleId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Roles)).Filter("RoleId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -46,10 +55,12 @@ func GetRolesById(id int64) (v *Roles, err error) {
 
 // GetRolesById retrieves Roles by Id. Returns error if
 // Id doesn't exist
-func GetRolesByName(roleName string) (v *Roles, err error) {
+func GetRolesByName(ctx context.Context, roleName string) (v *Roles, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v = &Roles{Role: roleName}
-	if err = o.QueryTable(new(Roles)).Filter("Role", roleName).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Roles)).Filter("Role", roleName).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -57,8 +68,10 @@ func GetRolesByName(roleName string) (v *Roles, err error) {
 
 // GetAllRoles retrieves all Roles matches certain condition. Returns empty list if
 // no records exist
-func GetAllRoles(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllRoles(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
+	ctx, cancel := observability.ReadContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Roles))
 	// query k=v
@@ -108,7 +121,7 @@ func GetAllRoles(query map[string]string, fields []string, sortby []string, orde
 
 	var l []Roles
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -131,14 +144,18 @@ func GetAllRoles(query map[string]string, fields []string, sortby []string, orde
 
 // UpdateRoles updates Roles by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateRolesById(m *Roles) (err error) {
+func UpdateRolesById(ctx context.Context, m *Roles) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Roles{RoleId: m.RoleId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+		if num, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("database row updated", "entity", "roles", "role_id", v.RoleId, "rows", num)
 		}
 	}
 	return
@@ -146,14 +163,18 @@ func UpdateRolesById(m *Roles) (err error) {
 
 // DeleteRoles deletes Roles by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteRoles(id int64) (err error) {
+func DeleteRoles(ctx context.Context, id int64) (err error) {
+	readCtx, readCancel := observability.ReadContext(ctx)
+	defer readCancel()
+	ctx, cancel := observability.WriteContext(ctx)
+	defer cancel()
 	o := orm.NewOrm()
 	v := Roles{RoleId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
+	if err = o.ReadWithCtx(readCtx, &v); err == nil {
 		var num int64
-		if num, err = o.Delete(&Roles{RoleId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+		if num, err = o.DeleteWithCtx(ctx, &Roles{RoleId: id}); err == nil {
+			observability.Logger(ctx).Info("database row deleted", "entity", "roles", "role_id", v.RoleId, "rows", num)
 		}
 	}
 	return

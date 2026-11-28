@@ -36,3 +36,10 @@ require (
 	google.golang.org/protobuf v1.34.2 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+// Immutable gateway source; see third_party/go-common/README.md.
+require github.com/msys/go-common v0.0.0
+
+require github.com/google/uuid v1.6.0 // indirect
+
+replace github.com/msys/go-common => ./third_party/go-common

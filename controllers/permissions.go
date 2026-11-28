@@ -5,10 +5,11 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
 	"system_service/models"
 	"system_service/structs/requests"
 	"system_service/structs/responses"
-	"time"
 
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -45,7 +46,7 @@ func (c *PermissionsController) Post() {
 	}
 	permissionCode := strings.ToUpper(permissionPrefix)
 	permission := models.Permissions{Permission: v.Permission, PermissionDescription: v.Description, PermissionCode: permissionCode, DateCreated: time.Now(), DateModified: time.Now(), Active: 1, CreatedBy: 1, ModifiedBy: 1}
-	if _, err := models.AddPermissions(&permission); err == nil {
+	if _, err := models.AddPermissions(c.Ctx.Request.Context(), &permission); err == nil {
 		c.Ctx.Output.SetStatus(200)
 		var resp = responses.PermissionResponseDTO{StatusCode: 200, Permission: &permission, StatusDesc: "Permission added"}
 		c.Data["json"] = resp
@@ -67,7 +68,7 @@ func (c *PermissionsController) Post() {
 func (c *PermissionsController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetPermissionsById(id)
+	v, err := models.GetPermissionsById(c.Ctx.Request.Context(), id)
 	if err != nil {
 		var resp = responses.PermissionResponseDTO{StatusCode: 604, Permission: nil, StatusDesc: "Error getting permission ::: " + err.Error()}
 		c.Data["json"] = resp
@@ -132,7 +133,7 @@ func (c *PermissionsController) GetAll() {
 		}
 	}
 
-	l, err := models.GetAllPermissions(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllPermissions(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
 		var resp = responses.PermissionsAllResponseDTO{StatusCode: 604, Permissions: nil, StatusDesc: "Error getting permissions ::: " + err.Error()}
 		c.Data["json"] = resp
@@ -156,7 +157,7 @@ func (c *PermissionsController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Permissions{PermissionId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdatePermissionsById(&v); err == nil {
+	if err := models.UpdatePermissionsById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -174,7 +175,7 @@ func (c *PermissionsController) Put() {
 func (c *PermissionsController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeletePermissions(id); err == nil {
+	if err := models.DeletePermissions(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()

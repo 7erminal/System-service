@@ -5,10 +5,11 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"system_service/internal/observability"
 	"system_service/models"
 	"system_service/structs/responses"
 
-	"github.com/beego/beego/v2/core/logs"
 	beego "github.com/beego/beego/v2/server/web"
 )
 
@@ -36,7 +37,7 @@ func (c *StatusController) URLMapping() {
 func (c *StatusController) Post() {
 	var v models.Status
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if _, err := models.AddStatus(&v); err == nil {
+	if _, err := models.AddStatus(c.Ctx.Request.Context(), &v); err == nil {
 		c.Ctx.Output.SetStatus(201)
 		c.Data["json"] = v
 	} else {
@@ -55,7 +56,7 @@ func (c *StatusController) Post() {
 func (c *StatusController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetStatusById(id)
+	v, err := models.GetStatusById(c.Ctx.Request.Context(), id)
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
@@ -121,9 +122,9 @@ func (c *StatusController) GetAll() {
 	statusCode := 608
 	message := "GetAllStatus error"
 
-	l, err := models.GetAllStatus(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllStatus(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Error("GetAllStatus error: ", err)
+		observability.Logger(c.Ctx.Request.Context()).Error("GetAllStatus error: ")
 		resp := responses.StatusListResponse{StatusCode: statusCode, StatusDesc: message, Statuses: nil}
 		c.Data["json"] = resp
 		// c.Data["json"] = err.Error()
@@ -165,7 +166,7 @@ func (c *StatusController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Status{StatusId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateStatusById(&v); err == nil {
+	if err := models.UpdateStatusById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
@@ -183,7 +184,7 @@ func (c *StatusController) Put() {
 func (c *StatusController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteStatus(id); err == nil {
+	if err := models.DeleteStatus(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
