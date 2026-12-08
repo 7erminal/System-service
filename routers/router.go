@@ -40,6 +40,11 @@ func init() {
 				&controllers.Role_permissionsController{},
 			),
 		),
+		beego.NSNamespace("/merchants",
+			beego.NSInclude(
+				&controllers.MerchantsController{},
+			),
+		),
 	)
 	beego.AddNamespace(ns)
 }
